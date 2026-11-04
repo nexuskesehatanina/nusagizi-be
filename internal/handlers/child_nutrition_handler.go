@@ -19,11 +19,13 @@ import (
 )
 
 type ChildNutritionHandler struct {
-	service *services.ChildNutritionService
+	service     *services.ChildNutritionService
+	menuService *services.MenuService
+	notifSvc    *services.NotificationService
 }
 
-func NewChildNutritionHandler(service *services.ChildNutritionService) *ChildNutritionHandler {
-	return &ChildNutritionHandler{service: service}
+func NewChildNutritionHandler(service *services.ChildNutritionService, menuService *services.MenuService, notifSvc *services.NotificationService) *ChildNutritionHandler {
+	return &ChildNutritionHandler{service: service, menuService: menuService, notifSvc: notifSvc}
 }
 
 // GetDailyShopIngredients (Endpoint: 37)
@@ -139,7 +141,7 @@ func (h *ChildNutritionHandler) GetTodayNutritionReport(c *gin.Context) {
 			c.JSON(http.StatusForbidden, gin.H{"error": gin.H{"code": "FORBIDDEN", "message": "you do not have access to this child"}})
 			return
 		}
-		if strings.Contains(err.Error(), "not found") || strings.Contains(err.Error(), "no rows") || errors.Is(err, repository.ErrNotFound) {
+		if errors.Is(err, repository.ErrNotFound) {
 			c.JSON(http.StatusNotFound, gin.H{"error": gin.H{"code": "NOT_FOUND", "message": "today's nutrition report not found"}})
 			return
 		}
@@ -231,7 +233,7 @@ func (h *ChildNutritionHandler) UpdateRecipeCompleteStatus(c *gin.Context) {
 		return
 	}
 
-	err = h.service.UpdateRecipeCompleteStatus(c.Request.Context(), requester.ID, recipeID, reqBody.PortionsConsumed, reportDate)
+	childID, err := h.service.UpdateRecipeCompleteStatus(c.Request.Context(), requester.ID, recipeID, reqBody.PortionsConsumed, reportDate)
 	if err != nil {
 		if errors.Is(err, repository.ErrForbidden) {
 			c.JSON(http.StatusForbidden, gin.H{"error": gin.H{"code": "FORBIDDEN", "message": "you do not have access to this recipe"}})
@@ -240,6 +242,8 @@ func (h *ChildNutritionHandler) UpdateRecipeCompleteStatus(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "INTERNAL_ERROR", "message": err.Error()}})
 		return
 	}
+
+	h.notifSvc.NotifyMealChecklistUpdatedAsync(requester.ID, childID, recipeID)
 
 	c.Status(http.StatusOK)
 }
@@ -320,40 +324,45 @@ func (h *ChildNutritionHandler) SwapMainIngredientPriority(c *gin.Context) {
 		return
 	}
 
-	var reqBody []child_nutri.SwapPriorityRequest
+	var reqBody child_nutri.SwapPriorityRequest
 	if err := c.ShouldBindJSON(&reqBody); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "invalid request body format"}})
 		return
 	}
-
-	if len(reqBody) == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "empty request body"}})
+	if reqBody.ReportID == uuid.Nil || len(reqBody.Selections) == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "report_id and non-empty selections are required"}})
 		return
 	}
 
-	// Validate request body
-	for _, req := range reqBody {
-		if req.RecipeID == uuid.Nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "recipe_id is required for all items"}})
+	seen := make(map[uuid.UUID]struct{}, len(reqBody.Selections))
+	for _, selection := range reqBody.Selections {
+		if selection.RecipeID == uuid.Nil || strings.TrimSpace(selection.Slot) == "" || selection.Priority <= 1 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "each selection requires recipe_id, slot, and priority > 1"}})
 			return
 		}
-		if req.Slot == "" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "slot is required for all items"}})
+		if _, exists := seen[selection.RecipeID]; exists {
+			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "recipe_id must appear only once per request"}})
 			return
 		}
-		if req.Priority <= 1 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "priority must be greater than 1 to be swapped to main ingredient"}})
-			return
-		}
+		seen[selection.RecipeID] = struct{}{}
 	}
 
-	err := h.service.SwapMainIngredientPriority(c.Request.Context(), requester.ID, reqBody)
-	if err != nil {
-		if errors.Is(err, repository.ErrForbidden) {
-			c.JSON(http.StatusForbidden, gin.H{"error": gin.H{"code": "FORBIDDEN", "message": "you do not have access to one or more recipes"}})
-			return
+	if err := h.service.SwapMainIngredientPriority(c.Request.Context(), requester.ID, reqBody); err != nil {
+		switch {
+		case errors.Is(err, repository.ErrForbidden):
+			c.JSON(http.StatusForbidden, gin.H{"error": gin.H{"code": "FORBIDDEN", "message": "you do not have access to this report"}})
+		case errors.Is(err, repository.ErrNotFound):
+			c.JSON(http.StatusNotFound, gin.H{"error": gin.H{"code": "NOT_FOUND", "message": "report, recipe, or alternative not found"}})
+		case errors.Is(err, repository.ErrConflict):
+			c.JSON(http.StatusConflict, gin.H{"error": gin.H{"code": "CONFLICT", "message": "report selection cannot be updated"}})
+		case strings.Contains(err.Error(), "invalid selection"):
+			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "invalid recipe selection"}})
+		case strings.Contains(err.Error(), "ai engine"):
+			c.JSON(http.StatusBadGateway, gin.H{"error": gin.H{"code": "UPSTREAM_ERROR", "message": "recipe guide recalculation failed"}})
+		default:
+			slog.ErrorContext(c.Request.Context(), "SwapMainIngredientPriority failed", "error", err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "INTERNAL_ERROR", "message": "failed to update recipe selection"}})
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "INTERNAL_ERROR", "message": err.Error()}})
 		return
 	}
 
@@ -471,8 +480,16 @@ func (h *ChildNutritionHandler) ReuseRecipe(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"error": gin.H{"code": "NOT_FOUND", "message": err.Error()}})
 			return
 		}
-		if strings.Contains(err.Error(), "recipe does not belong to this child") {
+		if strings.Contains(err.Error(), "recipe does not belong to this child") || strings.Contains(err.Error(), "source recipe not found for child") {
 			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "source recipe does not belong to this child"}})
+			return
+		}
+		if strings.Contains(err.Error(), "source recipe must be from an earlier report") || strings.Contains(err.Error(), "source recipe meal_time mismatch") {
+			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": err.Error()}})
+			return
+		}
+		if strings.Contains(err.Error(), "target report meal_time invariant violated") {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "INTERNAL_ERROR", "message": "target report meal slot data is inconsistent"}})
 			return
 		}
 		if errors.Is(err, pgx.ErrNoRows) || strings.Contains(err.Error(), "failed to verify source recipe") || strings.Contains(err.Error(), "failed to get source recipe") {

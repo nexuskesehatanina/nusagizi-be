@@ -16,11 +16,12 @@ import (
 )
 
 type ChildHandler struct {
-	service *services.ChildService
+	service     *services.ChildService
+	menuService *services.MenuService
 }
 
-func NewChildHandler(service *services.ChildService) *ChildHandler {
-	return &ChildHandler{service: service}
+func NewChildHandler(service *services.ChildService, menuService *services.MenuService) *ChildHandler {
+	return &ChildHandler{service: service, menuService: menuService}
 }
 
 // CreateChildProfile (Endpoint: 7)
@@ -66,6 +67,18 @@ func (h *ChildHandler) CreateChildProfile(c *gin.Context) {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "INTERNAL_ERROR", "message": "internal server error"}})
 		}
 		return
+	}
+
+	// Generate the initial menu synchronously after creating the child profile.
+	if h.menuService != nil {
+		startDate := time.Now().UTC().Truncate(24 * time.Hour)
+		if _, err := h.menuService.GenerateFromChild(c.Request.Context(), requester.ID, startDate); err != nil {
+			slog.ErrorContext(c.Request.Context(), "initial menu generation failed after child creation",
+				"user_id", requester.ID,
+				"child_id", childID,
+				"error", err,
+			)
+		}
 	}
 
 	c.JSON(http.StatusCreated, gin.H{"id": childID})

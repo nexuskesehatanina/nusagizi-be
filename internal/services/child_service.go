@@ -38,7 +38,12 @@ func (s *ChildService) CreateChild(ctx context.Context, userID string, input *mo
 		return uuid.Nil, err
 	}
 
-	return s.repo.Create(ctx, motherProfileID, input)
+	childID, err := s.repo.Create(ctx, motherProfileID, input)
+	if err != nil {
+		return uuid.Nil, err
+	}
+
+	return childID, nil
 }
 
 // UpdateChild updates a child profile (Endpoint: 8)
@@ -95,6 +100,7 @@ func (s *ChildService) GetListChild(ctx context.Context, userID string) ([]model
 	}
 
 	for i, c := range children {
+		children[i].BirthDateISO = c.BirthDate.Format("2006-01-02")
 		children[i].Age = utils.FormatAgeString(c.BirthDate)
 		children[i].PhotoURL = utils.ResolvePublicPhotoURL(s.r2PublicURL, c.PhotoURL)
 	}

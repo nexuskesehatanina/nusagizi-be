@@ -128,33 +128,108 @@ func (h *MedicalHandler) CreateMedicalNote(c *gin.Context) {
 		return
 	}
 
-	// Validate input child_id
+	// Validate child_id
 	if input.ChildID == uuid.Nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "child_id cannot be empty"}})
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{"code": "VALIDATION_ERROR", "message": "child_id cannot be empty"}})
 		return
 	}
 
-	// Validate input doctor_name
+	// Validate doctor_name (NOT NULL)
 	if strings.TrimSpace(input.DoctorName) == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "doctor_name cannot be empty"}})
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{"code": "VALIDATION_ERROR", "message": "doctor_name cannot be empty"}})
 		return
 	}
 
-	// Validate input recommendation
-	if strings.TrimSpace(input.Recommendation) == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "recommendation cannot be empty"}})
+	// Validate str_number (NOT NULL)
+	if strings.TrimSpace(input.STRNumber) == "" {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{"code": "VALIDATION_ERROR", "message": "str_number cannot be empty"}})
 		return
 	}
 
-	// Validate input valid_until
-	if strings.TrimSpace(input.ValidUntil) == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "valid_until cannot be empty"}})
+	// Validate start_date (NOT NULL)
+	if strings.TrimSpace(input.StartDate) == "" {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{"code": "VALIDATION_ERROR", "message": "start_date cannot be empty"}})
 		return
 	}
-	if _, err := time.Parse(models.DateLayout, input.ValidUntil); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "invalid valid_until format, must be DD-MM-YYYY"}})
+	if _, err := time.Parse(models.DateLayout, input.StartDate); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "invalid start_date format, must be DD-MM-YYYY"}})
 		return
 	}
+
+	// Validate end_date (NOT NULL)
+	if strings.TrimSpace(input.EndDate) == "" {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{"code": "VALIDATION_ERROR", "message": "end_date cannot be empty"}})
+		return
+	}
+	if _, err := time.Parse(models.DateLayout, input.EndDate); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "invalid end_date format, must be DD-MM-YYYY"}})
+		return
+	}
+
+	// Validate textures (NOT NULL, min 1)
+	if len(input.Textures) == 0 {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{"code": "VALIDATION_ERROR", "message": "textures cannot be empty, at least one texture is required"}})
+		return
+	}
+	for _, texture := range input.Textures {
+		if strings.TrimSpace(texture) == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "texture values cannot be empty"}})
+			return
+		}
+	}
+
+	// Validate primary_intervention_goal (NOT NULL)
+	if strings.TrimSpace(input.PrimaryInterventionGoal) == "" {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{"code": "VALIDATION_ERROR", "message": "primary_intervention_goal cannot be empty"}})
+		return
+	}
+
+	// Validate evaluation_date (NOT NULL)
+	if strings.TrimSpace(input.EvaluationDate) == "" {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{"code": "VALIDATION_ERROR", "message": "evaluation_date cannot be empty"}})
+		return
+	}
+	if _, err := time.Parse(models.DateLayout, input.EvaluationDate); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "invalid evaluation_date format, must be DD-MM-YYYY"}})
+		return
+	}
+
+	// Validate evaluation_target (NOT NULL)
+	if strings.TrimSpace(input.EvaluationTarget) == "" {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{"code": "VALIDATION_ERROR", "message": "evaluation_target cannot be empty"}})
+		return
+	}
+
+	// Validate daily_nutrition_targets (WAJIB, must be 4 nutrients)
+	if len(input.DailyNutritionTargets) == 0 {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{"code": "VALIDATION_ERROR", "message": "daily_nutrition_targets is required"}})
+		return
+	}
+	if len(input.DailyNutritionTargets) != 4 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "daily_nutrition_targets must contain exactly 4 nutrients (calorie, protein, fat, carbohydrate)"}})
+		return
+	}
+
+	// Check for required nutrients and no duplicates
+	requiredNutrients := map[medical.NutrientType]bool{
+		medical.NutrientCalories:     false,
+		medical.NutrientProtein:      false,
+		medical.NutrientFat:          false,
+		medical.NutrientCarbohydrate: false,
+	}
+
+	for _, tgt := range input.DailyNutritionTargets {
+		if _, exists := requiredNutrients[tgt.Nutrient]; !exists {
+			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "invalid nutrient type"}})
+			return
+		}
+		if requiredNutrients[tgt.Nutrient] {
+			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "duplicate nutrient found"}})
+			return
+		}
+		requiredNutrients[tgt.Nutrient] = true
+	}
+
 
 	noteID, err := h.service.CreateMedicalNote(c.Request.Context(), requester.ID, &input)
 	if err != nil {
@@ -194,29 +269,111 @@ func (h *MedicalHandler) UpdateMedicalNote(c *gin.Context) {
 		return
 	}
 
-	// Validate input doctor_name
+	// Validate doctor_name
 	if input.DoctorName != nil && strings.TrimSpace(*input.DoctorName) == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "doctor_name cannot be empty"}})
 		return
 	}
 
-	// Validate input recommendation
-	if input.Recommendation != nil && strings.TrimSpace(*input.Recommendation) == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "recommendation cannot be empty"}})
+	// Validate str_number
+	if input.STRNumber != nil && strings.TrimSpace(*input.STRNumber) == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "str_number cannot be empty"}})
 		return
 	}
 
-	// Validate input valid_until
-	if input.ValidUntil != nil {
-		if strings.TrimSpace(*input.ValidUntil) == "" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "valid_until cannot be empty"}})
+	// Validate start_date
+	if input.StartDate != nil {
+		if strings.TrimSpace(*input.StartDate) == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "start_date cannot be empty"}})
 			return
 		}
-		if _, err := time.Parse(models.DateLayout, *input.ValidUntil); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "invalid valid_until format, must be DD-MM-YYYY"}})
+		if _, err := time.Parse(models.DateLayout, *input.StartDate); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "invalid start_date format, must be DD-MM-YYYY"}})
 			return
 		}
 	}
+
+	// Validate end_date
+	if input.EndDate != nil {
+		if strings.TrimSpace(*input.EndDate) == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "end_date cannot be empty"}})
+			return
+		}
+		if _, err := time.Parse(models.DateLayout, *input.EndDate); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "invalid end_date format, must be DD-MM-YYYY"}})
+			return
+		}
+	}
+
+	/// Validate textures
+	if input.Textures != nil {
+		if len(*input.Textures) == 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "textures cannot be empty array, at least one texture is required"}})
+			return
+		}
+		for _, texture := range *input.Textures {
+			if strings.TrimSpace(texture) == "" {
+				c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "texture values cannot be empty"}})
+				return
+			}
+		}
+	}
+
+
+	// Validate primary_intervention_goal
+	if input.PrimaryInterventionGoal != nil && strings.TrimSpace(*input.PrimaryInterventionGoal) == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "primary_intervention_goal cannot be empty"}})
+		return
+	}
+
+	// Validate evaluation_date
+	if input.EvaluationDate != nil {
+		if strings.TrimSpace(*input.EvaluationDate) == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "evaluation_date cannot be empty"}})
+			return
+		}
+		if _, err := time.Parse(models.DateLayout, *input.EvaluationDate); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "invalid evaluation_date format, must be DD-MM-YYYY"}})
+			return
+		}
+	}
+
+	// Validate evaluation_target
+	if input.EvaluationTarget != nil && strings.TrimSpace(*input.EvaluationTarget) == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "evaluation_target cannot be empty"}})
+		return
+	}
+
+	// Validate daily_nutrition_targets (WAJIB, must be 4 nutrients)
+	if input.DailyNutritionTargets == nil {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{"code": "VALIDATION_ERROR", "message": "daily_nutrition_targets is required"}})
+		return
+	}
+	if len(*input.DailyNutritionTargets) != 4 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "daily_nutrition_targets must contain exactly 4 nutrients (calorie, protein, fat, carbohydrate)"}})
+		return
+	}
+
+	// Check for required nutrients and no duplicates
+	requiredNutrients := map[medical.NutrientType]bool{
+		medical.NutrientCalories:     false,
+		medical.NutrientProtein:      false,
+		medical.NutrientFat:          false,
+		medical.NutrientCarbohydrate: false,
+	}
+
+	for _, tgt := range *input.DailyNutritionTargets {
+		if _, exists := requiredNutrients[tgt.Nutrient]; !exists {
+			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "invalid nutrient type"}})
+			return
+		}
+		if requiredNutrients[tgt.Nutrient] {
+			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "duplicate nutrient found"}})
+			return
+		}
+		requiredNutrients[tgt.Nutrient] = true
+	}
+
 
 	err = h.service.UpdateMedicalNote(c.Request.Context(), requester.ID, noteID, &input)
 	if err != nil {

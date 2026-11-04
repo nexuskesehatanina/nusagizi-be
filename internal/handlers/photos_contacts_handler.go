@@ -16,11 +16,15 @@ import (
 )
 
 type PhotosContactsHandler struct {
-	service *services.PhotosContactsService
+	service  *services.PhotosContactsService
+	notifSvc *services.NotificationService
 }
 
-func NewPhotosContactsHandler(service *services.PhotosContactsService) *PhotosContactsHandler {
-	return &PhotosContactsHandler{service: service}
+func NewPhotosContactsHandler(service *services.PhotosContactsService, notifSvc *services.NotificationService) *PhotosContactsHandler {
+	return &PhotosContactsHandler{
+		service:  service,
+		notifSvc: notifSvc,
+	}
 }
 
 // GetContacts (Endpoint: 41)
@@ -366,6 +370,10 @@ func (h *PhotosContactsHandler) AddPhotoCaregiver(c *gin.Context) {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "INTERNAL_ERROR", "message": "internal server error"}})
 		}
 		return
+	}
+
+	if h.notifSvc != nil {
+		h.notifSvc.NotifyPhotoUploadedByCaregiverAsync(requester.ID, childID, photoID)
 	}
 
 	c.JSON(http.StatusCreated, gin.H{"id": photoID})

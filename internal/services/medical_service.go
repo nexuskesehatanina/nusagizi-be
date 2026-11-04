@@ -3,6 +3,8 @@ package services
 import (
 	"context"
 	"fmt"
+	"log/slog"
+	"time"
 
 	"nusagizi_be/internal/models/medical"
 	"nusagizi_be/internal/repository"
@@ -11,20 +13,23 @@ import (
 )
 
 type MedicalService struct {
-	repo       *repository.MedicalRepository
-	motherRepo *repository.MotherProfileRepository
-	childRepo  *repository.ChildRepository
+	repo        *repository.MedicalRepository
+	motherRepo  *repository.MotherProfileRepository
+	childRepo   *repository.ChildRepository
+	menuService *MenuService
 }
 
 func NewMedicalService(
 	repo *repository.MedicalRepository,
 	motherRepo *repository.MotherProfileRepository,
 	childRepo *repository.ChildRepository,
+	menuService *MenuService,
 ) *MedicalService {
 	return &MedicalService{
-		repo:       repo,
-		motherRepo: motherRepo,
-		childRepo:  childRepo,
+		repo:        repo,
+		motherRepo:  motherRepo,
+		childRepo:   childRepo,
+		menuService: menuService,
 	}
 }
 
@@ -64,12 +69,40 @@ func (s *MedicalService) CreateMedicalNote(ctx context.Context, userID string, i
 		return uuid.Nil, err
 	}
 
-	// Required fields validation
-	if input.DoctorName == "" || input.Recommendation == "" || input.ValidUntil == "" {
-		return uuid.Nil, fmt.Errorf("doctor_name, recommendation, valid_until are required")
+	noteID, err := s.repo.CreateMedicalNote(ctx, input)
+	if err != nil {
+		return uuid.Nil, err
 	}
 
-	return s.repo.CreateMedicalNote(ctx, input)
+	// Hook: Trigger generate menu intervensi dokter secara asinkron dengan Retry & Backoff
+	if s.menuService != nil {
+		go func() {
+			const maxRetries = 3
+			backoff := 5 * time.Second
+
+			for attempt := 1; attempt <= maxRetries; attempt++ {
+				bgCtx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+				err := s.menuService.GenerateFromMedical(bgCtx, userID)
+				cancel()
+
+				if err == nil {
+					slog.Info("menu successfully regenerated from medical note", "user_id", userID, "attempt", attempt)
+					return
+				}
+
+				slog.Warn("generate from medical failed, retrying...", "attempt", attempt, "max", maxRetries, "error", err)
+
+				if attempt < maxRetries {
+					time.Sleep(backoff)
+					backoff *= 2
+				}
+			}
+
+			slog.Error("all retries exhausted for generate menu from medical note", "user_id", userID)
+		}()
+	}
+
+	return noteID, nil
 }
 
 // UpdateMedicalNote (Endpoint: 60)
@@ -81,7 +114,39 @@ func (s *MedicalService) UpdateMedicalNote(ctx context.Context, userID string, n
 	if err := checkMotherOwnership(ctx, userID, childID, s.motherRepo, s.childRepo); err != nil {
 		return err
 	}
-	return s.repo.UpdateMedicalNote(ctx, noteID, input)
+	if err := s.repo.UpdateMedicalNote(ctx, noteID, input); err != nil {
+		return err
+	}
+
+	// Hook: Trigger generate menu intervensi dokter secara asinkron dengan Retry & Backoff
+	if s.menuService != nil {
+		go func() {
+			const maxRetries = 3
+			backoff := 5 * time.Second
+
+			for attempt := 1; attempt <= maxRetries; attempt++ {
+				bgCtx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+				err := s.menuService.GenerateFromMedical(bgCtx, userID)
+				cancel()
+
+				if err == nil {
+					slog.Info("menu successfully regenerated after medical note update", "user_id", userID, "note_id", noteID, "attempt", attempt)
+					return
+				}
+
+				slog.Warn("generate from medical failed after update, retrying...", "attempt", attempt, "max", maxRetries, "error", err)
+
+				if attempt < maxRetries {
+					time.Sleep(backoff)
+					backoff *= 2
+				}
+			}
+
+			slog.Error("all retries exhausted for generate menu after medical note update", "user_id", userID, "note_id", noteID)
+		}()
+	}
+
+	return nil
 }
 
 // DeleteMedicalNote (Endpoint: 61)
