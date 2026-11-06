@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"time"
@@ -12,15 +13,19 @@ import (
 )
 
 type MenuHandler struct {
-	menuService *services.MenuService
+	menuService  *services.MenuService
+	notifService *services.NotificationService
 }
 
-func NewMenuHandler(menuService *services.MenuService) *MenuHandler {
-	return &MenuHandler{menuService: menuService}
+func NewMenuHandler(menuService *services.MenuService, notifService *services.NotificationService) *MenuHandler {
+	return &MenuHandler{
+		menuService:  menuService,
+		notifService: notifService,
+	}
 }
 
-// GenerateMenu (Endpoint: 39)
-func (h *MenuHandler) GenerateMenu(c *gin.Context) {
+// GenerateFromChild (POST /menu/generate/from-child)
+func (h *MenuHandler) GenerateFromChild(c *gin.Context) {
 	v, exists := c.Get("user")
 	requester, ok := v.(*models.User)
 	if !exists || !ok {
@@ -28,40 +33,39 @@ func (h *MenuHandler) GenerateMenu(c *gin.Context) {
 		return
 	}
 
-	var req struct {
-		StartDate string `json:"start_date" binding:"required"`
-	}
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Request body must contain 'start_date' (YYYY-MM-DD)"})
-		return
-	}
+	// Server determines start_date in UTC
+	startDate := time.Now().UTC().Truncate(24 * time.Hour)
 
-	// Validate and Convert YYYY-MM-DD to time.Time
-	startDate, err := time.Parse("2006-01-02", req.StartDate)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid start_date format, expected YYYY-MM-DD"})
-		return
-	}
+	result, err := h.menuService.GenerateFromChild(c.Request.Context(), requester.ID, startDate)
 
-	err = h.menuService.GenerateMenu(c.Request.Context(), requester.ID, startDate)
+	// On generation success, notify linked caregivers only if success_count > 0, and return semantic status code.
 	if err == nil {
-		c.JSON(http.StatusCreated, gin.H{
-			"status":  "created",
-			"message": "7 hari menu berhasil di-generate",
-		})
+		if result.Summary.SuccessCount > 0 && h.notifService != nil {
+			uID := requester.ID
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+				defer cancel()
+				_ = h.notifService.NotifyCaregiversWeeklyMenuGenerated(ctx, uID)
+			}()
+		}
+
+		statusCode := http.StatusOK
+		if result.Status == "created" {
+			statusCode = http.StatusCreated
+		}
+		c.JSON(statusCode, result)
 		return
 	}
 
-	errStr := err.Error()
 	status := http.StatusInternalServerError
-
-	if strings.Contains(errStr, "mother profile not found") || strings.Contains(errStr, "no children found for this mother") {
-		status = http.StatusNotFound
-	} else if strings.Contains(errStr, "ai engine is currently unavailable") ||
-		strings.Contains(errStr, "ai engine returned an invalid response") ||
-		strings.Contains(errStr, "ai engine returned no menu data") {
+	switch {
+	case strings.Contains(err.Error(), "ai engine is currently unavailable"),
+		strings.Contains(err.Error(), "ai engine returned an invalid response"),
+		strings.Contains(err.Error(), "ai engine returned no menu data"):
 		status = http.StatusBadGateway
+	case strings.Contains(err.Error(), "mother profile not found"), strings.Contains(err.Error(), "no children found for this mother"):
+		status = http.StatusNotFound
 	}
 
-	c.JSON(status, gin.H{"error": errStr})
+	c.JSON(status, gin.H{"error": err.Error()})
 }

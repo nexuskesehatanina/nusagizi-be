@@ -1,0 +1,1639 @@
+{
+  "meta": {
+    "hari_ke": 1,
+    "hari_label": "Kamis",
+    "tanggal": "2026-10-29",
+    "jumlah_sesi": 5,
+    "sumber_bahan": "otomatis"
+  },
+  "anak": [
+    {
+      "id": "61fa1c7e-81f9-4960-b226-af43f57e8b62",
+      "pertumbuhan": {
+        "id": "61fa1c7e-81f9-4960-b226-af43f57e8b62",
+        "usia_bulan": 19,
+        "berat_kg": 11.3,
+        "panjang_cm": 78.5,
+        "z_scores": {
+          "lhfa": -1.72,
+          "wfl": 1.24,
+          "wfa": 0.13,
+          "hcfa": -0.03
+        },
+        "status": {
+          "lhfa": "normal",
+          "wfl": "risk_overweight",
+          "wfa": "normal",
+          "hcfa": "normal"
+        },
+        "label": {
+          "lhfa": "Normal",
+          "wfl": "Berisiko gizi lebih",
+          "wfa": "Berat badan normal",
+          "hcfa": "Normal"
+        },
+        "action": "plan",
+        "pesan": []
+      },
+      "kebutuhan": {
+        "sumber": "AKG - ASI",
+        "energi": 945.0,
+        "protein": 16.0,
+        "lemak": 31.5,
+        "karbo": 150.5,
+        "per_sesi": {
+          "energi": 315.0,
+          "protein": 5.3,
+          "lemak": 10.5,
+          "karbo": 50.2
+        },
+        "pesan": []
+      },
+      "kecukupan": {
+        "energi": {
+          "kebutuhan": 945.0,
+          "dari_sesi_utama": 659.4,
+          "dari_selingan": 95.9,
+          "total": 755.3,
+          "persen": 79.9
+        },
+        "protein": {
+          "kebutuhan": 16.0,
+          "dari_sesi_utama": 17.0,
+          "dari_selingan": 3.6,
+          "total": 20.6,
+          "persen": 128.8
+        },
+        "status": "kurang",
+        "pesan": "Menu hari ini hanya memenuhi 80% kebutuhan energi (kurang sekitar 190 kkal). Porsi dibatasi kapasitas lambung. Konsultasikan dengan dokter/ahli gizi tentang cara menutup kekurangan (frekuensi makan, makanan padat energi, susu/ASI)."
+      },
+      "catatan_dokter": {
+        "nama_dokter": "dr. Richard",
+        "nomor_str": "STR/988245/2026",
+        "durasi": {
+          "mulai": "2026-11-01",
+          "selesai": "2026-11-28"
+        },
+        "aktif_hari_ini": false,
+        "tujuan": "Makan cukup (maintenance)",
+        "tekstur": "lunak (tim)",
+        "target_harian": {
+          "energi": 94.0,
+          "karbo": 28.0,
+          "protein": 59.0,
+          "lemak": 84.0
+        },
+        "batas_garam_g_per_hari": 0.5,
+        "batas_gula_g_per_hari": "sesuai usia",
+        "pantangan_bahan": [
+          "Makanan Manis"
+        ],
+        "bumbu_dihindari": [
+          "bawang putih"
+        ],
+        "cara_masak_dihindari": [
+          "Goreng"
+        ],
+        "prioritas_bahan": [
+          {
+            "bahan": "Telur ayam ras, segar",
+            "maks_per_minggu": 6,
+            "terjadwal_hari_ini": false,
+            "muncul_hari_ini": false,
+            "terpakai_sampai_hari_ini": 0
+          },
+          {
+            "bahan": "Daging Ayam, segar",
+            "maks_per_minggu": 6,
+            "terjadwal_hari_ini": false,
+            "muncul_hari_ini": false,
+            "terpakai_sampai_hari_ini": 0
+          }
+        ],
+        "prioritas_cara_masak": [
+          {
+            "cara": "Kukus",
+            "maks_per_minggu": 4,
+            "terjadwal_hari_ini": false,
+            "muncul_hari_ini": true,
+            "terpakai_sampai_hari_ini": 0
+          }
+        ],
+        "jadwal_evaluasi": null,
+        "target_evaluasi": "pemantauan_gizi",
+        "catatan": [
+          "Di luar durasi program: target dan prioritas dokter tidak berlaku hari ini; daftar hitam tetap berlaku."
+        ]
+      },
+      "menu": {
+        "sesi": {
+          "sarapan": {
+            "bahan": [
+              {
+                "slot": "karbo",
+                "kode": "AR001",
+                "nama": "Beras giling, mentah",
+                "gram_mentah": 34.6,
+                "gram_matang": 69.3,
+                "satuan": "3.5 sdm (35g)",
+                "energi": 123.5,
+                "protein": 2.9,
+                "lemak": 0.6,
+                "karbo": 26.7,
+                "harga": "murah",
+                "pengganti": [
+                  {
+                    "kode": "BR030",
+                    "nama": "Ubi jalar merah, segar",
+                    "kategori": "Umbi",
+                    "gram_mentah": 63.0,
+                    "gram_matang": 69.3,
+                    "energi": 95.1,
+                    "protein": 1.0,
+                    "lemak": 0.2,
+                    "karbo": 22.3,
+                    "makro_dijaga": "karbo",
+                    "persen_makro_dijaga": 84,
+                    "jarak": 1.4,
+                    "catatan": [
+                      "porsi dibatasi kapasitas lambung",
+                      "hanya memenuhi 84% karbo bahan asal",
+                      "gizi mikro berbeda dari bahan asal"
+                    ],
+                    "satuan": "2 potong (63g)"
+                  },
+                  {
+                    "kode": "BR016",
+                    "nama": "Ketela pohon/ singkong, segar",
+                    "kategori": "Umbi",
+                    "gram_mentah": 63.0,
+                    "gram_matang": 69.3,
+                    "energi": 97.0,
+                    "protein": 0.6,
+                    "lemak": 0.2,
+                    "karbo": 23.2,
+                    "makro_dijaga": "karbo",
+                    "persen_makro_dijaga": 87,
+                    "jarak": 1.43,
+                    "catatan": [
+                      "porsi dibatasi kapasitas lambung",
+                      "hanya memenuhi 87% karbo bahan asal",
+                      "gizi mikro berbeda dari bahan asal"
+                    ],
+                    "satuan": "2.5 potong (63g)"
+                  },
+                  {
+                    "kode": "BR028",
+                    "nama": "Ubi jalar, kuning, segar",
+                    "kategori": "Umbi",
+                    "gram_mentah": 63.0,
+                    "gram_matang": 69.3,
+                    "energi": 75.0,
+                    "protein": 0.3,
+                    "lemak": 0.3,
+                    "karbo": 15.8,
+                    "makro_dijaga": "karbo",
+                    "persen_makro_dijaga": 59,
+                    "jarak": 1.54,
+                    "catatan": [
+                      "porsi dibatasi kapasitas lambung",
+                      "hanya memenuhi 59% karbo bahan asal",
+                      "gizi mikro berbeda dari bahan asal"
+                    ],
+                    "satuan": "2 potong (63g)"
+                  }
+                ]
+              },
+              {
+                "slot": "protein",
+                "kode": "GR048",
+                "nama": "Ikan mujahir, segar",
+                "gram_mentah": 18.6,
+                "gram_matang": 14.9,
+                "satuan": "0.5 potong (19g)",
+                "energi": 16.6,
+                "protein": 3.5,
+                "lemak": 0.2,
+                "karbo": 0.0,
+                "harga": "sedang",
+                "pengganti": [
+                  {
+                    "kode": "GR206",
+                    "nama": "Ikan nila, segar",
+                    "kategori": "Hewan Air Tawar",
+                    "gram_mentah": 17.4,
+                    "gram_matang": 13.9,
+                    "energi": 16.7,
+                    "protein": 3.5,
+                    "lemak": 0.3,
+                    "karbo": 0.0,
+                    "makro_dijaga": "protein",
+                    "persen_makro_dijaga": 100,
+                    "jarak": 0.71,
+                    "catatan": [],
+                    "satuan": "0.5 potong (17g)"
+                  },
+                  {
+                    "kode": "GR012",
+                    "nama": "Ikan bawal, segar",
+                    "kategori": "Hewan Laut",
+                    "gram_mentah": 18.3,
+                    "gram_matang": 14.6,
+                    "energi": 16.7,
+                    "protein": 3.5,
+                    "lemak": 0.3,
+                    "karbo": 0.0,
+                    "makro_dijaga": "protein",
+                    "persen_makro_dijaga": 100,
+                    "jarak": 0.7,
+                    "catatan": [
+                      "gizi mikro berbeda dari bahan asal"
+                    ],
+                    "satuan": "0.5 potong (18g)"
+                  },
+                  {
+                    "kode": "CP061",
+                    "nama": "Tahu, mentah",
+                    "kategori": "Kacang/Biji (Olahan)",
+                    "gram_mentah": 31.9,
+                    "gram_matang": 31.9,
+                    "energi": 25.5,
+                    "protein": 3.5,
+                    "lemak": 1.5,
+                    "karbo": 0.3,
+                    "makro_dijaga": "protein",
+                    "persen_makro_dijaga": 100,
+                    "jarak": 3.81,
+                    "catatan": [
+                      "gizi mikro berbeda dari bahan asal"
+                    ],
+                    "satuan": "0.75 potong (32g)"
+                  }
+                ]
+              },
+              {
+                "slot": "lemak",
+                "kode": "KR014",
+                "nama": "Minyak zaitun",
+                "gram_mentah": 10.7,
+                "gram_matang": 10.7,
+                "satuan": "2.25 sdm (11g)",
+                "energi": 94.6,
+                "protein": 0.0,
+                "lemak": 10.7,
+                "karbo": 0.0,
+                "harga": "mahal",
+                "pengganti": [
+                  {
+                    "kode": "KR015",
+                    "nama": "Minyak goreng sawit",
+                    "kategori": "Minyak/Lemak",
+                    "gram_mentah": 10.7,
+                    "gram_matang": 10.7,
+                    "energi": 96.5,
+                    "protein": 0.0,
+                    "lemak": 10.7,
+                    "karbo": 0.0,
+                    "makro_dijaga": "lemak",
+                    "persen_makro_dijaga": 100,
+                    "jarak": 0.02,
+                    "catatan": [],
+                    "satuan": "2.25 sdm (11g)"
+                  },
+                  {
+                    "kode": "KR011",
+                    "nama": "Minyak kelapa",
+                    "kategori": "Minyak/Lemak",
+                    "gram_mentah": 10.9,
+                    "gram_matang": 10.9,
+                    "energi": 95.0,
+                    "protein": 0.1,
+                    "lemak": 10.7,
+                    "karbo": 0.0,
+                    "makro_dijaga": "lemak",
+                    "persen_makro_dijaga": 100,
+                    "jarak": 1.0,
+                    "catatan": [],
+                    "satuan": "2.25 sdm (11g)"
+                  },
+                  {
+                    "kode": "KP003",
+                    "nama": "Santan (dengan air)",
+                    "kategori": "Minyak/Lemak",
+                    "gram_mentah": 39.6,
+                    "gram_matang": 39.6,
+                    "energi": 48.3,
+                    "protein": 0.8,
+                    "lemak": 4.0,
+                    "karbo": 3.0,
+                    "makro_dijaga": "lemak",
+                    "persen_makro_dijaga": 37,
+                    "jarak": 7.96,
+                    "catatan": [
+                      "porsi dibatasi kapasitas lambung",
+                      "hanya memenuhi 37% lemak bahan asal"
+                    ],
+                    "satuan": "2.75 sdm (40g)"
+                  }
+                ]
+              },
+              {
+                "slot": "sayur",
+                "kode": "DR044",
+                "nama": "Daun kubis, segar",
+                "gram_mentah": 18.3,
+                "gram_matang": 11.0,
+                "satuan": "1.75 genggam (18g)",
+                "energi": 9.3,
+                "protein": 0.5,
+                "lemak": 0.2,
+                "karbo": 1.5,
+                "harga": "murah",
+                "pengganti": [
+                  {
+                    "kode": "DR201",
+                    "nama": "Brokoli, segar",
+                    "kategori": "Sayur",
+                    "gram_mentah": 18.3,
+                    "gram_matang": 11.0,
+                    "energi": 6.2,
+                    "protein": 0.5,
+                    "lemak": 0.1,
+                    "karbo": 1.2,
+                    "makro_dijaga": "berat sama",
+                    "persen_makro_dijaga": null,
+                    "jarak": 0.75,
+                    "catatan": [],
+                    "satuan": "18.3g"
+                  },
+                  {
+                    "kode": "DR013",
+                    "nama": "Buncis, segar",
+                    "kategori": "Sayur",
+                    "gram_mentah": 18.3,
+                    "gram_matang": 11.0,
+                    "energi": 6.2,
+                    "protein": 0.4,
+                    "lemak": 0.1,
+                    "karbo": 1.3,
+                    "makro_dijaga": "berat sama",
+                    "persen_makro_dijaga": null,
+                    "jarak": 0.81,
+                    "catatan": [],
+                    "satuan": "1.75 batang (18g)"
+                  },
+                  {
+                    "kode": "DR166",
+                    "nama": "Wortel, segar",
+                    "kategori": "Sayur",
+                    "gram_mentah": 18.3,
+                    "gram_matang": 11.0,
+                    "energi": 6.6,
+                    "protein": 0.2,
+                    "lemak": 0.1,
+                    "karbo": 1.4,
+                    "makro_dijaga": "berat sama",
+                    "persen_makro_dijaga": null,
+                    "jarak": 0.81,
+                    "catatan": [],
+                    "satuan": "1.25 potong (18g)"
+                  }
+                ]
+              }
+            ],
+            "panduan_masak": {
+              "usia_label": "nasi lembek",
+              "tekstur": "nasi lembek",
+              "jenis_masakan": "Nasi putih",
+              "resep_nama": "Nasi putih, Ikan mujahir kukus",
+              "waktu_masak": "50 menit",
+              "cara_masak": {
+                "karbo": "Rebus",
+                "protein": "Kukus",
+                "sayur": "Kukus"
+              },
+              "catatan": "Marinasi: 1 sdt perasan jeruk nipis, 1/4 ruas kunyit parut. Anda bisa menggunakan bumbu lain, tapi batasi penggunaan garam maksimal 0.34 g dan gula 0 g (tidak boleh diberi gula tambahan) untuk sesi makan ini.",
+              "bumbu": [
+                {
+                  "nama": "Air jeruk nipis",
+                  "satuan": "1 sdt",
+                  "gram": 5
+                },
+                {
+                  "nama": "Kunyit",
+                  "satuan": "1/4 ruas",
+                  "gram": 2
+                },
+                {
+                  "nama": "Bawang merah",
+                  "satuan": "1.38 g (acuan: 1 butir kecil per 100 g bahan)"
+                },
+                {
+                  "nama": "Jahe",
+                  "satuan": "0.19 g (acuan: 1 iris tipis per 100 g bahan)"
+                }
+              ],
+              "langkah": [
+                "1. PRA-OLAH & MARINASI $Protein: 1 sdt perasan jeruk nipis, 1/4 ruas kunyit parut. Campur semua bumbu, lumuri $Protein rata. Diamkan 15 menit. Kukus atau tumis. (tahap ini melunakkan/menghilangkan bau; cara masak akhir ada di langkah berikut)",
+                "2. Rebus $Karbo (3.5 sdm (35g)) (≈ 4.5 sdm nasi/bubur matang) bersama bawang merah hingga lunak. Dimasak jadi bubur dengan kaldu",
+                "3. Kukus $Protein (0.5 potong (19g)) bersama jahe, kunyit hingga lunak. Pastikan duri dibuang",
+                "4. PRA-OLAH $Sayur: Masak tanpa penutup, jangan lebih dari 5 menit agar tidak berbau dan getir.",
+                "5. Kukus $Sayur (1.75 genggam (18g)) tanpa bumbu tambahan hingga lunak. Sesuaikan ukuran potongan dengan usia anak",
+                "6. Tambahkan $Lemak (2.25 sdm (11g)) setelah masakan diangkat, aduk rata.",
+                "7. Potong seukuran gigitan anak, sajikan sebagai nasi lembek."
+              ]
+            },
+            "makro": {
+              "energi": {
+                "dapat": 204.7,
+                "target": 315.0,
+                "persen": 65.0
+              },
+              "protein": {
+                "dapat": 5.5,
+                "target": 5.3,
+                "persen": 102.6
+              },
+              "lemak": {
+                "dapat": 11.5,
+                "target": 10.5,
+                "persen": 109.3
+              },
+              "karbo": {
+                "dapat": 22.5,
+                "target": 50.2,
+                "persen": 44.9
+              }
+            },
+            "pesan": [
+              "Lemak: dibatasi 30% energi sesi sesuai umur (94 kkal); sisa energi karbo+protein 175 kkal",
+              "Sayur: Daun kubis, segar (11.0g, 10% kapasitas)",
+              "energi hanya 65% (target >= 95%)",
+              "karbo hanya 45% (target >= 95%)",
+              "karbo: bahan utama hanya memenuhi 43% kebutuhan karbo sesi (dibatasi kapasitas lambung)",
+              "protein: bahan utama hanya memenuhi 52% kebutuhan protein sesi (dibatasi kapasitas lambung)"
+            ]
+          },
+          "siang": {
+            "bahan": [
+              {
+                "slot": "karbo",
+                "kode": "BR031",
+                "nama": "Ubi jalar putih, segar",
+                "gram_mentah": 63.0,
+                "gram_matang": 69.3,
+                "satuan": "2 potong (63g)",
+                "energi": 55.4,
+                "protein": 0.3,
+                "lemak": 0.3,
+                "karbo": 13.0,
+                "harga": "murah",
+                "pengganti": [
+                  {
+                    "kode": "BR028",
+                    "nama": "Ubi jalar, kuning, segar",
+                    "kategori": "Umbi",
+                    "gram_mentah": 51.7,
+                    "gram_matang": 56.9,
+                    "energi": 61.5,
+                    "protein": 0.3,
+                    "lemak": 0.2,
+                    "karbo": 13.0,
+                    "makro_dijaga": "karbo",
+                    "persen_makro_dijaga": 100,
+                    "jarak": 0.43,
+                    "catatan": [],
+                    "satuan": "1.75 potong (52g)"
+                  },
+                  {
+                    "kode": "AR001",
+                    "nama": "Beras giling, mentah",
+                    "kategori": "Serealia",
+                    "gram_mentah": 16.8,
+                    "gram_matang": 33.7,
+                    "energi": 60.1,
+                    "protein": 1.4,
+                    "lemak": 0.3,
+                    "karbo": 13.0,
+                    "makro_dijaga": "karbo",
+                    "persen_makro_dijaga": 100,
+                    "jarak": 9.09,
+                    "catatan": [
+                      "gizi mikro berbeda dari bahan asal"
+                    ],
+                    "satuan": "1.75 sdm (17g)"
+                  },
+                  {
+                    "kode": "BR016",
+                    "nama": "Ketela pohon/ singkong, segar",
+                    "kategori": "Umbi",
+                    "gram_mentah": 35.3,
+                    "gram_matang": 38.8,
+                    "energi": 54.3,
+                    "protein": 0.4,
+                    "lemak": 0.1,
+                    "karbo": 13.0,
+                    "makro_dijaga": "karbo",
+                    "persen_makro_dijaga": 100,
+                    "jarak": 1.25,
+                    "catatan": [],
+                    "satuan": "1.5 potong (35g)"
+                  }
+                ]
+              },
+              {
+                "slot": "protein",
+                "kode": "GR053",
+                "nama": "Ikan patin, segar",
+                "gram_mentah": 18.6,
+                "gram_matang": 14.9,
+                "satuan": "0.5 potong (19g)",
+                "energi": 24.6,
+                "protein": 3.2,
+                "lemak": 1.2,
+                "karbo": 0.2,
+                "harga": "sedang",
+                "pengganti": [
+                  {
+                    "kode": "GR205",
+                    "nama": "Ikan lele, segar",
+                    "kategori": "Hewan Air Tawar",
+                    "gram_mentah": 17.9,
+                    "gram_matang": 14.3,
+                    "energi": 20.2,
+                    "protein": 3.2,
+                    "lemak": 0.9,
+                    "karbo": 0.0,
+                    "makro_dijaga": "protein",
+                    "persen_makro_dijaga": 100,
+                    "jarak": 1.05,
+                    "catatan": [],
+                    "satuan": "0.5 potong (18g)"
+                  },
+                  {
+                    "kode": "CP061",
+                    "nama": "Tahu, mentah",
+                    "kategori": "Kacang/Biji (Olahan)",
+                    "gram_mentah": 29.0,
+                    "gram_matang": 29.0,
+                    "energi": 23.2,
+                    "protein": 3.2,
+                    "lemak": 1.4,
+                    "karbo": 0.2,
+                    "makro_dijaga": "protein",
+                    "persen_makro_dijaga": 100,
+                    "jarak": 0.66,
+                    "catatan": [
+                      "gizi mikro berbeda dari bahan asal"
+                    ],
+                    "satuan": "0.75 potong (29g)"
+                  },
+                  {
+                    "kode": "GR203",
+                    "nama": "Ikan bandeng, segar",
+                    "kategori": "Hewan Laut",
+                    "gram_mentah": 15.8,
+                    "gram_matang": 12.6,
+                    "energi": 20.4,
+                    "protein": 3.2,
+                    "lemak": 0.8,
+                    "karbo": 0.0,
+                    "makro_dijaga": "protein",
+                    "persen_makro_dijaga": 100,
+                    "jarak": 1.05,
+                    "catatan": [
+                      "gizi mikro berbeda dari bahan asal"
+                    ],
+                    "satuan": "0.5 potong (16g)"
+                  }
+                ]
+              },
+              {
+                "slot": "lemak",
+                "kode": "KR014",
+                "nama": "Minyak zaitun",
+                "gram_mentah": 10.7,
+                "gram_matang": 10.7,
+                "satuan": "2.25 sdm (11g)",
+                "energi": 94.6,
+                "protein": 0.0,
+                "lemak": 10.7,
+                "karbo": 0.0,
+                "harga": "mahal",
+                "pengganti": [
+                  {
+                    "kode": "KR015",
+                    "nama": "Minyak goreng sawit",
+                    "kategori": "Minyak/Lemak",
+                    "gram_mentah": 10.7,
+                    "gram_matang": 10.7,
+                    "energi": 96.5,
+                    "protein": 0.0,
+                    "lemak": 10.7,
+                    "karbo": 0.0,
+                    "makro_dijaga": "lemak",
+                    "persen_makro_dijaga": 100,
+                    "jarak": 0.02,
+                    "catatan": [],
+                    "satuan": "2.25 sdm (11g)"
+                  },
+                  {
+                    "kode": "KR011",
+                    "nama": "Minyak kelapa",
+                    "kategori": "Minyak/Lemak",
+                    "gram_mentah": 10.9,
+                    "gram_matang": 10.9,
+                    "energi": 95.0,
+                    "protein": 0.1,
+                    "lemak": 10.7,
+                    "karbo": 0.0,
+                    "makro_dijaga": "lemak",
+                    "persen_makro_dijaga": 100,
+                    "jarak": 1.0,
+                    "catatan": [],
+                    "satuan": "2.25 sdm (11g)"
+                  },
+                  {
+                    "kode": "KP003",
+                    "nama": "Santan (dengan air)",
+                    "kategori": "Minyak/Lemak",
+                    "gram_mentah": 39.6,
+                    "gram_matang": 39.6,
+                    "energi": 48.3,
+                    "protein": 0.8,
+                    "lemak": 4.0,
+                    "karbo": 3.0,
+                    "makro_dijaga": "lemak",
+                    "persen_makro_dijaga": 37,
+                    "jarak": 7.96,
+                    "catatan": [
+                      "porsi dibatasi kapasitas lambung",
+                      "hanya memenuhi 37% lemak bahan asal"
+                    ],
+                    "satuan": "2.75 sdm (40g)"
+                  }
+                ]
+              },
+              {
+                "slot": "sayur",
+                "kode": "DR038",
+                "nama": "Daun kelor, segar",
+                "gram_mentah": 18.3,
+                "gram_matang": 11.0,
+                "satuan": "1.75 genggam (18g)",
+                "energi": 16.8,
+                "protein": 0.9,
+                "lemak": 0.3,
+                "karbo": 2.6,
+                "harga": "murah",
+                "pengganti": [
+                  {
+                    "kode": "DR202",
+                    "nama": "Jagung manis, segar",
+                    "kategori": "Sayur",
+                    "gram_mentah": 18.3,
+                    "gram_matang": 11.0,
+                    "energi": 19.8,
+                    "protein": 0.8,
+                    "lemak": 0.2,
+                    "karbo": 4.2,
+                    "makro_dijaga": "berat sama",
+                    "persen_makro_dijaga": null,
+                    "jarak": 0.68,
+                    "catatan": [],
+                    "satuan": "18.3g"
+                  },
+                  {
+                    "kode": "DR044",
+                    "nama": "Daun kubis, segar",
+                    "kategori": "Sayur",
+                    "gram_mentah": 18.3,
+                    "gram_matang": 11.0,
+                    "energi": 9.3,
+                    "protein": 0.5,
+                    "lemak": 0.2,
+                    "karbo": 1.5,
+                    "makro_dijaga": "berat sama",
+                    "persen_makro_dijaga": null,
+                    "jarak": 0.87,
+                    "catatan": [],
+                    "satuan": "1.75 genggam (18g)"
+                  },
+                  {
+                    "kode": "DR201",
+                    "nama": "Brokoli, segar",
+                    "kategori": "Sayur",
+                    "gram_mentah": 18.3,
+                    "gram_matang": 11.0,
+                    "energi": 6.2,
+                    "protein": 0.5,
+                    "lemak": 0.1,
+                    "karbo": 1.2,
+                    "makro_dijaga": "berat sama",
+                    "persen_makro_dijaga": null,
+                    "jarak": 1.21,
+                    "catatan": [],
+                    "satuan": "18.3g"
+                  }
+                ]
+              }
+            ],
+            "panduan_masak": {
+              "usia_label": "nasi lembek",
+              "tekstur": "nasi lembek",
+              "jenis_masakan": "Nasi lembek tumis",
+              "resep_nama": "Ubi jalar putih kukus, Ikan patin tumis",
+              "waktu_masak": "50 menit",
+              "cara_masak": {
+                "karbo": "Kukus",
+                "protein": "Tumis",
+                "sayur": "Kukus"
+              },
+              "catatan": "Marinasi: 1 sdt perasan jeruk nipis, 1/4 ruas kunyit parut. Anda bisa menggunakan bumbu lain, tapi batasi penggunaan garam maksimal 0.34 g dan gula 0 g (tidak boleh diberi gula tambahan) untuk sesi makan ini.",
+              "bumbu": [
+                {
+                  "nama": "Air jeruk nipis",
+                  "satuan": "1 sdt",
+                  "gram": 5
+                },
+                {
+                  "nama": "Kunyit",
+                  "satuan": "1/4 ruas",
+                  "gram": 2
+                },
+                {
+                  "nama": "Kayu manis",
+                  "satuan": "0.19 g (acuan: 1 potong kecil per 100 g bahan)"
+                },
+                {
+                  "nama": "Bawang merah",
+                  "satuan": "0.74 g (acuan: 1 butir kecil per 100 g bahan)"
+                }
+              ],
+              "langkah": [
+                "1. PRA-OLAH & MARINASI $Protein: 1 sdt perasan jeruk nipis, 1/4 ruas kunyit parut. Campur semua bumbu, lumuri $Protein rata. Diamkan 15 menit. Kukus atau tumis. (tahap ini melunakkan/menghilangkan bau; cara masak akhir ada di langkah berikut)",
+                "2. Kukus $Karbo (2 potong (63g)) bersama kayu manis hingga lunak. Tidak perlu gula tambahan",
+                "3. Tumis $Protein (0.5 potong (19g)) bersama bawang merah, kunyit hingga lunak. Gunakan sedikit minyak",
+                "4. PRA-OLAH $Sayur: Pakai daun muda saja, masak singkat maksimal 3 menit - terlalu lama membuat pahit.",
+                "5. Kukus $Sayur (1.75 genggam (18g)) tanpa bumbu tambahan hingga lunak. Sesuaikan ukuran potongan dengan usia anak",
+                "6. Tambahkan $Lemak (2.25 sdm (11g)) setelah masakan diangkat, aduk rata.",
+                "7. Potong seukuran gigitan anak, sajikan sebagai nasi lembek."
+              ]
+            },
+            "makro": {
+              "energi": {
+                "dapat": 162.6,
+                "target": 315.0,
+                "persen": 51.6
+              },
+              "protein": {
+                "dapat": 3.5,
+                "target": 5.3,
+                "persen": 65.2
+              },
+              "lemak": {
+                "dapat": 12.1,
+                "target": 10.5,
+                "persen": 115.4
+              },
+              "karbo": {
+                "dapat": 12.6,
+                "target": 50.2,
+                "persen": 25.2
+              }
+            },
+            "pesan": [
+              "Lemak: dibatasi 30% energi sesi sesuai umur (94 kkal); sisa energi karbo+protein 235 kkal",
+              "Sayur: Daun kelor, segar (11.0g, 10% kapasitas)",
+              "energi hanya 52% (target >= 95%)",
+              "protein hanya 65% (target >= 95%)",
+              "karbo hanya 25% (target >= 95%)",
+              "karbo: bahan utama hanya memenuhi 21% kebutuhan karbo sesi (dibatasi kapasitas lambung)",
+              "protein: bahan utama hanya memenuhi 47% kebutuhan protein sesi (dibatasi kapasitas lambung)"
+            ]
+          },
+          "malam": {
+            "bahan": [
+              {
+                "slot": "karbo",
+                "kode": "BR016",
+                "nama": "Ketela pohon/ singkong, segar",
+                "gram_mentah": 63.0,
+                "gram_matang": 69.3,
+                "satuan": "2.5 potong (63g)",
+                "energi": 97.0,
+                "protein": 0.6,
+                "lemak": 0.2,
+                "karbo": 23.2,
+                "harga": "murah",
+                "pengganti": [
+                  {
+                    "kode": "BR030",
+                    "nama": "Ubi jalar merah, segar",
+                    "kategori": "Umbi",
+                    "gram_mentah": 63.0,
+                    "gram_matang": 69.3,
+                    "energi": 95.1,
+                    "protein": 1.0,
+                    "lemak": 0.2,
+                    "karbo": 22.3,
+                    "makro_dijaga": "karbo",
+                    "persen_makro_dijaga": 96,
+                    "jarak": 0.6,
+                    "catatan": [
+                      "porsi dibatasi kapasitas lambung"
+                    ],
+                    "satuan": "2 potong (63g)"
+                  },
+                  {
+                    "kode": "AR001",
+                    "nama": "Beras giling, mentah",
+                    "kategori": "Serealia",
+                    "gram_mentah": 30.1,
+                    "gram_matang": 60.1,
+                    "energi": 107.4,
+                    "protein": 2.5,
+                    "lemak": 0.5,
+                    "karbo": 23.2,
+                    "makro_dijaga": "karbo",
+                    "persen_makro_dijaga": 100,
+                    "jarak": 7.72,
+                    "catatan": [
+                      "gizi mikro berbeda dari bahan asal"
+                    ],
+                    "satuan": "3 sdm (30g)"
+                  },
+                  {
+                    "kode": "BR028",
+                    "nama": "Ubi jalar, kuning, segar",
+                    "kategori": "Umbi",
+                    "gram_mentah": 63.0,
+                    "gram_matang": 69.3,
+                    "energi": 75.0,
+                    "protein": 0.3,
+                    "lemak": 0.3,
+                    "karbo": 15.8,
+                    "makro_dijaga": "karbo",
+                    "persen_makro_dijaga": 68,
+                    "jarak": 0.64,
+                    "catatan": [
+                      "porsi dibatasi kapasitas lambung",
+                      "hanya memenuhi 68% karbo bahan asal"
+                    ],
+                    "satuan": "2 potong (63g)"
+                  }
+                ]
+              },
+              {
+                "slot": "protein",
+                "kode": "GR202",
+                "nama": "Ikan kembung, segar",
+                "gram_mentah": 18.6,
+                "gram_matang": 14.9,
+                "satuan": "0.5 potong (19g)",
+                "energi": 23.2,
+                "protein": 4.0,
+                "lemak": 0.6,
+                "karbo": 0.0,
+                "harga": "murah",
+                "pengganti": [
+                  {
+                    "kode": "GR203",
+                    "nama": "Ikan bandeng, segar",
+                    "kategori": "Hewan Laut",
+                    "gram_mentah": 19.9,
+                    "gram_matang": 15.9,
+                    "energi": 25.7,
+                    "protein": 4.0,
+                    "lemak": 1.0,
+                    "karbo": 0.0,
+                    "makro_dijaga": "protein",
+                    "persen_makro_dijaga": 100,
+                    "jarak": 0.42,
+                    "catatan": [],
+                    "satuan": "0.75 potong (20g)"
+                  },
+                  {
+                    "kode": "GR205",
+                    "nama": "Ikan lele, segar",
+                    "kategori": "Hewan Air Tawar",
+                    "gram_mentah": 22.5,
+                    "gram_matang": 18.0,
+                    "energi": 25.4,
+                    "protein": 4.0,
+                    "lemak": 1.1,
+                    "karbo": 0.0,
+                    "makro_dijaga": "protein",
+                    "persen_makro_dijaga": 100,
+                    "jarak": 0.46,
+                    "catatan": [
+                      "gizi mikro berbeda dari bahan asal"
+                    ],
+                    "satuan": "0.75 potong (22g)"
+                  },
+                  {
+                    "kode": "CP061",
+                    "nama": "Tahu, mentah",
+                    "kategori": "Kacang/Biji (Olahan)",
+                    "gram_mentah": 36.5,
+                    "gram_matang": 36.5,
+                    "energi": 29.2,
+                    "protein": 4.0,
+                    "lemak": 1.7,
+                    "karbo": 0.3,
+                    "makro_dijaga": "protein",
+                    "persen_makro_dijaga": 100,
+                    "jarak": 1.08,
+                    "catatan": [
+                      "gizi mikro berbeda dari bahan asal"
+                    ],
+                    "satuan": "1 potong (36g)"
+                  }
+                ]
+              },
+              {
+                "slot": "lemak",
+                "kode": "KR014",
+                "nama": "Minyak zaitun",
+                "gram_mentah": 10.7,
+                "gram_matang": 10.7,
+                "satuan": "2.25 sdm (11g)",
+                "energi": 94.6,
+                "protein": 0.0,
+                "lemak": 10.7,
+                "karbo": 0.0,
+                "harga": "mahal",
+                "pengganti": [
+                  {
+                    "kode": "KR015",
+                    "nama": "Minyak goreng sawit",
+                    "kategori": "Minyak/Lemak",
+                    "gram_mentah": 10.7,
+                    "gram_matang": 10.7,
+                    "energi": 96.5,
+                    "protein": 0.0,
+                    "lemak": 10.7,
+                    "karbo": 0.0,
+                    "makro_dijaga": "lemak",
+                    "persen_makro_dijaga": 100,
+                    "jarak": 0.02,
+                    "catatan": [],
+                    "satuan": "2.25 sdm (11g)"
+                  },
+                  {
+                    "kode": "KR011",
+                    "nama": "Minyak kelapa",
+                    "kategori": "Minyak/Lemak",
+                    "gram_mentah": 10.9,
+                    "gram_matang": 10.9,
+                    "energi": 95.0,
+                    "protein": 0.1,
+                    "lemak": 10.7,
+                    "karbo": 0.0,
+                    "makro_dijaga": "lemak",
+                    "persen_makro_dijaga": 100,
+                    "jarak": 1.0,
+                    "catatan": [],
+                    "satuan": "2.25 sdm (11g)"
+                  },
+                  {
+                    "kode": "KP003",
+                    "nama": "Santan (dengan air)",
+                    "kategori": "Minyak/Lemak",
+                    "gram_mentah": 39.6,
+                    "gram_matang": 39.6,
+                    "energi": 48.3,
+                    "protein": 0.8,
+                    "lemak": 4.0,
+                    "karbo": 3.0,
+                    "makro_dijaga": "lemak",
+                    "persen_makro_dijaga": 37,
+                    "jarak": 7.96,
+                    "catatan": [
+                      "porsi dibatasi kapasitas lambung",
+                      "hanya memenuhi 37% lemak bahan asal"
+                    ],
+                    "satuan": "2.75 sdm (40g)"
+                  }
+                ]
+              },
+              {
+                "slot": "sayur",
+                "kode": "DR071",
+                "nama": "Daun singkong, segar",
+                "gram_mentah": 18.3,
+                "gram_matang": 11.0,
+                "satuan": "0.75 potong (18g)",
+                "energi": 9.2,
+                "protein": 1.1,
+                "lemak": 0.2,
+                "karbo": 1.3,
+                "harga": "murah",
+                "pengganti": [
+                  {
+                    "kode": "DR044",
+                    "nama": "Daun kubis, segar",
+                    "kategori": "Sayur",
+                    "gram_mentah": 18.3,
+                    "gram_matang": 11.0,
+                    "energi": 9.3,
+                    "protein": 0.5,
+                    "lemak": 0.2,
+                    "karbo": 1.5,
+                    "makro_dijaga": "berat sama",
+                    "persen_makro_dijaga": null,
+                    "jarak": 0.61,
+                    "catatan": [],
+                    "satuan": "1.75 genggam (18g)"
+                  },
+                  {
+                    "kode": "DR201",
+                    "nama": "Brokoli, segar",
+                    "kategori": "Sayur",
+                    "gram_mentah": 18.3,
+                    "gram_matang": 11.0,
+                    "energi": 6.2,
+                    "protein": 0.5,
+                    "lemak": 0.1,
+                    "karbo": 1.2,
+                    "makro_dijaga": "berat sama",
+                    "persen_makro_dijaga": null,
+                    "jarak": 0.9,
+                    "catatan": [],
+                    "satuan": "18.3g"
+                  },
+                  {
+                    "kode": "DR166",
+                    "nama": "Wortel, segar",
+                    "kategori": "Sayur",
+                    "gram_mentah": 18.3,
+                    "gram_matang": 11.0,
+                    "energi": 6.6,
+                    "protein": 0.2,
+                    "lemak": 0.1,
+                    "karbo": 1.4,
+                    "makro_dijaga": "berat sama",
+                    "persen_makro_dijaga": null,
+                    "jarak": 1.0,
+                    "catatan": [],
+                    "satuan": "1.25 potong (18g)"
+                  }
+                ]
+              }
+            ],
+            "panduan_masak": {
+              "usia_label": "nasi lembek",
+              "tekstur": "nasi lembek",
+              "jenis_masakan": "Nasi lembek tumis",
+              "resep_nama": "Singkong rebus, Ikan kembung tumis",
+              "waktu_masak": "50 menit",
+              "cara_masak": {
+                "karbo": "Rebus",
+                "protein": "Tumis",
+                "sayur": "Kukus"
+              },
+              "catatan": "Marinasi: 1 sdt perasan jeruk nipis, 1/4 ruas jahe parut. Anda bisa menggunakan bumbu lain, tapi batasi penggunaan garam maksimal 0.34 g dan gula 0 g (tidak boleh diberi gula tambahan) untuk sesi makan ini.",
+              "bumbu": [
+                {
+                  "nama": "Air jeruk nipis",
+                  "satuan": "1 sdt",
+                  "gram": 5
+                },
+                {
+                  "nama": "Jahe",
+                  "satuan": "1/4 ruas",
+                  "gram": 2
+                },
+                {
+                  "nama": "Kayu manis",
+                  "satuan": "0.19 g (acuan: 1 potong kecil per 100 g bahan)"
+                },
+                {
+                  "nama": "Bawang merah",
+                  "satuan": "0.74 g (acuan: 1 butir kecil per 100 g bahan)"
+                },
+                {
+                  "nama": "Kunyit",
+                  "satuan": "0.19 g (acuan: 1 iris tipis per 100 g bahan)"
+                }
+              ],
+              "langkah": [
+                "1. PRA-OLAH & MARINASI $Protein: 1 sdt perasan jeruk nipis, 1/4 ruas jahe parut. Campur bumbu, lumuri rata. Diamkan 15 menit. Kukus atau tumis. (tahap ini melunakkan/menghilangkan bau; cara masak akhir ada di langkah berikut)",
+                "2. Rebus $Karbo (2.5 potong (63g)) bersama kayu manis hingga lunak. Haluskan setelah empuk",
+                "3. Tumis $Protein (0.5 potong (19g)) bersama bawang merah, kunyit hingga lunak. Gunakan sedikit minyak",
+                "4. PRA-OLAH $Sayur: Rebus air mendidih 10-15 menit TANPA penutup, buang air rebusan pertama (membuang rasa pahit dan senyawa sianida), baru diolah.",
+                "5. Kukus $Sayur (0.75 potong (18g)) tanpa bumbu tambahan hingga lunak. Sesuaikan ukuran potongan dengan usia anak",
+                "6. Tambahkan $Lemak (2.25 sdm (11g)) setelah masakan diangkat, aduk rata.",
+                "7. Potong seukuran gigitan anak, sajikan sebagai nasi lembek."
+              ]
+            },
+            "makro": {
+              "energi": {
+                "dapat": 188.7,
+                "target": 315.0,
+                "persen": 59.9
+              },
+              "protein": {
+                "dapat": 4.6,
+                "target": 5.3,
+                "persen": 86.2
+              },
+              "lemak": {
+                "dapat": 11.5,
+                "target": 10.5,
+                "persen": 109.7
+              },
+              "karbo": {
+                "dapat": 19.6,
+                "target": 50.2,
+                "persen": 39.0
+              }
+            },
+            "pesan": [
+              "Lemak: dibatasi 30% energi sesi sesuai umur (94 kkal); sisa energi karbo+protein 195 kkal",
+              "Sayur: Daun singkong, segar (11.0g, 10% kapasitas)",
+              "energi hanya 60% (target >= 95%)",
+              "protein hanya 86% (target >= 95%)",
+              "karbo hanya 39% (target >= 95%)",
+              "karbo: bahan utama hanya memenuhi 37% kebutuhan karbo sesi (dibatasi kapasitas lambung)",
+              "protein: bahan utama hanya memenuhi 60% kebutuhan protein sesi (dibatasi kapasitas lambung)"
+            ]
+          }
+        },
+        "selingan": {
+          "selingan_1": {
+            "id": "s1",
+            "tipe": "resep_buah",
+            "resep_id": "S12A01",
+            "kelompok_umur_resep": "12-23",
+            "tekstur": "Lunak, potongan kecil",
+            "bahan": [
+              {
+                "slot": "s1a-0",
+                "kode": "JR200",
+                "nama": "Yogurt plain, pasteurisasi",
+                "label": "Yogurt plain",
+                "peran": "susu",
+                "gram_mentah": 23.2,
+                "gram_matang": 23.2,
+                "satuan": "23.2g",
+                "energi": 12.1,
+                "protein": 0.8,
+                "lemak": 0.6,
+                "karbo": 0.9,
+                "harga": "sedang",
+                "pengganti": []
+              },
+              {
+                "slot": "s1b-0",
+                "kode": "ER073",
+                "nama": "Pepaya, segar",
+                "label": "Pepaya",
+                "peran": "buah",
+                "gram_mentah": 11.6,
+                "gram_matang": 11.6,
+                "satuan": "0.25 potong (12g)",
+                "energi": 5.3,
+                "protein": 0.1,
+                "lemak": 0.0,
+                "karbo": 1.4,
+                "harga": "murah",
+                "pengganti": [
+                  {
+                    "id": "s1b-1",
+                    "kode": "ER039",
+                    "nama": "Jeruk manis, segar",
+                    "kategori": "Buah",
+                    "gram_mentah": 11.9,
+                    "gram_matang": 11.9,
+                    "energi": 5.3,
+                    "protein": 0.1,
+                    "lemak": 0.0,
+                    "karbo": 1.3,
+                    "makro_dijaga": "energi",
+                    "persen_makro_dijaga": 100,
+                    "jarak": 0.46,
+                    "catatan": [],
+                    "satuan": "0.25 buah (12g)"
+                  },
+                  {
+                    "id": "s1b-2",
+                    "kode": "ER003",
+                    "nama": "Apel malang, segar",
+                    "kategori": "Buah",
+                    "gram_mentah": 9.4,
+                    "gram_matang": 9.4,
+                    "energi": 5.3,
+                    "protein": 0.0,
+                    "lemak": 0.0,
+                    "karbo": 1.2,
+                    "makro_dijaga": "energi",
+                    "persen_makro_dijaga": 100,
+                    "jarak": 0.47,
+                    "catatan": [],
+                    "satuan": "9.4g"
+                  },
+                  {
+                    "id": "s1b-3",
+                    "kode": "ER031",
+                    "nama": "Jambu biji",
+                    "kategori": "Buah",
+                    "gram_mentah": 10.9,
+                    "gram_matang": 10.9,
+                    "energi": 5.3,
+                    "protein": 0.1,
+                    "lemak": 0.0,
+                    "karbo": 1.3,
+                    "makro_dijaga": "energi",
+                    "persen_makro_dijaga": 100,
+                    "jarak": 0.5,
+                    "catatan": [],
+                    "satuan": "0.25 buah (11g)"
+                  }
+                ]
+              },
+              {
+                "slot": "s1c-0",
+                "kode": "ER054",
+                "nama": "Mangga, segar",
+                "label": "Mangga",
+                "peran": "buah",
+                "gram_mentah": 11.6,
+                "gram_matang": 11.6,
+                "satuan": "0.25 potong (12g)",
+                "energi": 6.0,
+                "protein": 0.1,
+                "lemak": 0.0,
+                "karbo": 1.4,
+                "harga": "murah",
+                "pengganti": [
+                  {
+                    "id": "s1c-1",
+                    "kode": "ER073",
+                    "nama": "Pepaya, segar",
+                    "kategori": "Buah",
+                    "gram_mentah": 13.1,
+                    "gram_matang": 13.1,
+                    "energi": 6.0,
+                    "protein": 0.1,
+                    "lemak": 0.0,
+                    "karbo": 1.6,
+                    "makro_dijaga": "energi",
+                    "persen_makro_dijaga": 100,
+                    "jarak": 0.23,
+                    "catatan": [],
+                    "satuan": "0.25 potong (13g)"
+                  },
+                  {
+                    "id": "s1c-2",
+                    "kode": "ER039",
+                    "nama": "Jeruk manis, segar",
+                    "kategori": "Buah",
+                    "gram_mentah": 13.4,
+                    "gram_matang": 13.4,
+                    "energi": 6.0,
+                    "protein": 0.1,
+                    "lemak": 0.0,
+                    "karbo": 1.5,
+                    "makro_dijaga": "energi",
+                    "persen_makro_dijaga": 100,
+                    "jarak": 0.33,
+                    "catatan": [],
+                    "satuan": "0.25 buah (13g)"
+                  },
+                  {
+                    "id": "s1c-3",
+                    "kode": "ER031",
+                    "nama": "Jambu biji",
+                    "kategori": "Buah",
+                    "gram_mentah": 12.3,
+                    "gram_matang": 12.3,
+                    "energi": 6.0,
+                    "protein": 0.1,
+                    "lemak": 0.0,
+                    "karbo": 1.5,
+                    "makro_dijaga": "energi",
+                    "persen_makro_dijaga": 100,
+                    "jarak": 0.37,
+                    "catatan": [],
+                    "satuan": "0.25 buah (12g)"
+                  }
+                ]
+              },
+              {
+                "slot": "s1d-0",
+                "kode": "ER200",
+                "nama": "Melon, segar",
+                "label": "Melon",
+                "peran": "buah",
+                "gram_mentah": 8.7,
+                "gram_matang": 8.7,
+                "satuan": "8.7g",
+                "energi": 3.0,
+                "protein": 0.1,
+                "lemak": 0.0,
+                "karbo": 0.7,
+                "harga": "sedang",
+                "pengganti": [
+                  {
+                    "id": "s1d-1",
+                    "kode": "ER201",
+                    "nama": "Semangka, segar",
+                    "kategori": "Buah",
+                    "gram_mentah": 10.6,
+                    "gram_matang": 10.6,
+                    "energi": 3.0,
+                    "protein": 0.1,
+                    "lemak": 0.0,
+                    "karbo": 0.7,
+                    "makro_dijaga": "energi",
+                    "persen_makro_dijaga": 100,
+                    "jarak": 0.38,
+                    "catatan": [],
+                    "satuan": "10.6g"
+                  },
+                  {
+                    "id": "s1d-2",
+                    "kode": "ER039",
+                    "nama": "Jeruk manis, segar",
+                    "kategori": "Buah",
+                    "gram_mentah": 6.6,
+                    "gram_matang": 6.6,
+                    "energi": 3.0,
+                    "protein": 0.1,
+                    "lemak": 0.0,
+                    "karbo": 0.7,
+                    "makro_dijaga": "energi",
+                    "persen_makro_dijaga": 100,
+                    "jarak": 0.5,
+                    "catatan": [],
+                    "satuan": "0.25 buah (7g)"
+                  },
+                  {
+                    "id": "s1d-3",
+                    "kode": "ER031",
+                    "nama": "Jambu biji",
+                    "kategori": "Buah",
+                    "gram_mentah": 6.0,
+                    "gram_matang": 6.0,
+                    "energi": 3.0,
+                    "protein": 0.1,
+                    "lemak": 0.0,
+                    "karbo": 0.7,
+                    "makro_dijaga": "energi",
+                    "persen_makro_dijaga": 100,
+                    "jarak": 0.67,
+                    "catatan": [],
+                    "satuan": "6.0g"
+                  }
+                ]
+              }
+            ],
+            "total_gram_matang": 55.1,
+            "skala_resep": 0.58,
+            "makro": {
+              "energi": 26.4,
+              "protein": 1.1,
+              "lemak": 0.6,
+              "karbo": 4.4
+            },
+            "resep": {
+              "nama": "Rainbow Fruit Yogurt Cup",
+              "langkah": [
+                "Persiapan: Potong buah mendekati waktu makan.",
+                "Yogurt plain (23.2g): campur.",
+                "Pepaya (0.25 potong (12g)): cuci -> potong.",
+                "Mangga (0.25 potong (12g)): cuci -> potong.",
+                "Melon (8.7g): cuci -> potong.",
+                "Satukan semua bahan. Tekstur akhir: Lunak, potongan kecil.",
+                "Sajikan: Cup bening berlapis."
+              ]
+            },
+            "fokus_mikro": [
+              "vit_c",
+              "serat"
+            ],
+            "catatan": [
+              "Porsi disesuaikan ke 55 g matang (50% kapasitas lambung)."
+            ],
+            "pesan": []
+          },
+          "selingan_2": {
+            "id": "s2",
+            "tipe": "resep_selingan",
+            "resep_id": "S12A04",
+            "kelompok_umur_resep": "12-23",
+            "tekstur": "Lembut, mudah hancur",
+            "bahan": [
+              {
+                "slot": "s2a-0",
+                "kode": "BR200",
+                "nama": "Ubi jalar ungu, segar",
+                "label": "Ubi ungu",
+                "peran": "umbi",
+                "gram_mentah": 28.1,
+                "gram_matang": 30.9,
+                "satuan": "1 potong (28g)",
+                "energi": 34.6,
+                "protein": 0.5,
+                "lemak": 0.2,
+                "karbo": 7.8,
+                "harga": "murah",
+                "pengganti": [
+                  {
+                    "id": "s2a-1",
+                    "kode": "BR030",
+                    "nama": "Ubi jalar merah, segar",
+                    "kategori": "Umbi",
+                    "gram_mentah": 22.1,
+                    "gram_matang": 24.4,
+                    "energi": 33.4,
+                    "protein": 0.4,
+                    "lemak": 0.1,
+                    "karbo": 7.8,
+                    "makro_dijaga": "karbo",
+                    "persen_makro_dijaga": 100,
+                    "jarak": 0.54,
+                    "catatan": [],
+                    "satuan": "0.75 potong (22g)"
+                  },
+                  {
+                    "id": "s2a-2",
+                    "kode": "BR016",
+                    "nama": "Ketela pohon/ singkong, segar",
+                    "kategori": "Umbi",
+                    "gram_mentah": 21.3,
+                    "gram_matang": 23.4,
+                    "energi": 32.8,
+                    "protein": 0.2,
+                    "lemak": 0.1,
+                    "karbo": 7.8,
+                    "makro_dijaga": "karbo",
+                    "persen_makro_dijaga": 100,
+                    "jarak": 0.72,
+                    "catatan": [],
+                    "satuan": "0.75 potong (21g)"
+                  },
+                  {
+                    "id": "s2a-3",
+                    "kode": "BR028",
+                    "nama": "Ubi jalar, kuning, segar",
+                    "kategori": "Umbi",
+                    "gram_mentah": 31.2,
+                    "gram_matang": 34.4,
+                    "energi": 37.2,
+                    "protein": 0.2,
+                    "lemak": 0.1,
+                    "karbo": 7.8,
+                    "makro_dijaga": "karbo",
+                    "persen_makro_dijaga": 100,
+                    "jarak": 0.79,
+                    "catatan": [],
+                    "satuan": "1 potong (31g)"
+                  }
+                ]
+              },
+              {
+                "slot": "s2b-0",
+                "kode": "CR026",
+                "nama": "Kacang merah, kering",
+                "label": "Kacang merah matang",
+                "peran": "biji",
+                "gram_mentah": 8.0,
+                "gram_matang": 16.1,
+                "satuan": "0.5 sdm (8g)",
+                "energi": 25.1,
+                "protein": 1.8,
+                "lemak": 0.1,
+                "karbo": 4.5,
+                "harga": "murah",
+                "pengganti": [
+                  {
+                    "id": "s2b-1",
+                    "kode": "CR014",
+                    "nama": "Kacang hijau, kering",
+                    "kategori": "Kacang/Biji",
+                    "gram_mentah": 7.9,
+                    "gram_matang": 15.8,
+                    "energi": 25.6,
+                    "protein": 1.8,
+                    "lemak": 0.1,
+                    "karbo": 4.5,
+                    "makro_dijaga": "karbo",
+                    "persen_makro_dijaga": 100,
+                    "jarak": 0.37,
+                    "catatan": [],
+                    "satuan": "0.5 sdm (8g)"
+                  },
+                  {
+                    "id": "s2b-2",
+                    "kode": "CR017",
+                    "nama": "Kacang kedelai, kering",
+                    "kategori": "Kacang/Biji",
+                    "gram_mentah": 18.1,
+                    "gram_matang": 36.1,
+                    "energi": 68.8,
+                    "protein": 7.3,
+                    "lemak": 3.0,
+                    "karbo": 4.5,
+                    "makro_dijaga": "karbo",
+                    "persen_makro_dijaga": 100,
+                    "jarak": 14.22,
+                    "catatan": [],
+                    "satuan": "1.5 sdm (18g)"
+                  },
+                  {
+                    "id": "s2b-3",
+                    "kode": "CR032",
+                    "nama": "Kacang tanah, kering",
+                    "kategori": "Kacang/Biji",
+                    "gram_mentah": 25.8,
+                    "gram_matang": 51.7,
+                    "energi": 135.7,
+                    "protein": 7.2,
+                    "lemak": 11.0,
+                    "karbo": 4.5,
+                    "makro_dijaga": "karbo",
+                    "persen_makro_dijaga": 100,
+                    "jarak": 37.83,
+                    "catatan": [],
+                    "satuan": "2.5 sdm (26g)"
+                  }
+                ]
+              },
+              {
+                "slot": "s2c-0",
+                "kode": "KP003",
+                "nama": "Santan (dengan air)",
+                "label": "Santan",
+                "peran": "lemak",
+                "gram_mentah": 8.0,
+                "gram_matang": 8.0,
+                "satuan": "0.5 sdm (8g)",
+                "energi": 9.8,
+                "protein": 0.2,
+                "lemak": 0.8,
+                "karbo": 0.6,
+                "harga": "sedang",
+                "pengganti": []
+              }
+            ],
+            "total_gram_matang": 55.0,
+            "skala_resep": 0.8,
+            "makro": {
+              "energi": 69.5,
+              "protein": 2.5,
+              "lemak": 1.1,
+              "karbo": 12.9
+            },
+            "resep": {
+              "nama": "Bola Ubi Ungu Kacang Merah",
+              "langkah": [
+                "Persiapan: Dapat disiapkan dalam batch kecil.",
+                "Ubi ungu (1 potong (28g)): kukus hingga lunak.",
+                "Kacang merah matang (0.5 sdm (8g)): campur.",
+                "Santan (0.5 sdm (8g)): campur.",
+                "Satukan semua bahan. Tekstur akhir: Lembut, mudah hancur.",
+                "Sajikan: Bola pipih/oval."
+              ]
+            },
+            "fokus_mikro": [],
+            "catatan": [
+              "Porsi disesuaikan ke 55 g matang (50% kapasitas lambung).",
+              "Selingan 2: tambahan kalori, tidak dibebankan ke target harian."
+            ],
+            "pesan": []
+          }
+        },
+        "protein_hari": {
+          "per_sesi": {
+            "sarapan": "Ikan mujahir, segar",
+            "siang": "Ikan patin, segar",
+            "malam": "Ikan kembung, segar"
+          },
+          "pendamping_hati": null,
+          "catatan": []
+        }
+      }
+    }
+  ],
+  "catatan": {
+    "peringatan_kecukupan": [
+      "61fa1c7e-81f9-4960-b226-af43f57e8b62: Menu hari ini hanya memenuhi 80% kebutuhan energi (kurang sekitar 190 kkal). Porsi dibatasi kapasitas lambung. Konsultasikan dengan dokter/ahli gizi tentang cara menutup kekurangan (frekuensi makan, makanan padat energi, susu/ASI)."
+    ],
+    "peringatan": [
+      "Aplikasi ini bukan alat medis.",
+      "Konsultasikan dengan dokter anak sebelum menerapkan menu.",
+      "Karbo sesi utama: beras (bukan ketan), jagung, dan umbi. Sarapan selalu dari serealia.",
+      "Beras ketan khusus untuk selingan 2 (camilan/kue).",
+      "Buah tidak termasuk dalam sesi utama (hanya selingan).",
+      "Protein: tiap sesi berbeda dan tidak terulang sebelum hari ke-3. Sayur maksimal 2x/minggu.",
+      "Selingan 2: tambahan kalori, tidak dibebankan ke target harian."
+    ],
+    "anak_perlu_catatan_dokter": [
+      "0c4b4722-a02d-46d4-8d25-d420ba2b7f89",
+      "88e88505-c619-4e95-9e7a-7749d9539468"
+    ],
+    "anak_dirujuk": []
+  }
+}

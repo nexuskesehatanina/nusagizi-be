@@ -93,7 +93,7 @@ Status code yang dipakai di seluruh dokumen (di tiap endpoint hanya subset yang 
 
 ### 1. Update profil user
 
-- **Method & Path**: `PATCH /users`
+- **Method & Path**: `PATCH /user`
 - **Authorization**: `user_id` diambil dari token
 - **Path Params**: `-` (tidak ada)
 - **Query Params**: `-` (tidak ada)
@@ -129,7 +129,7 @@ Status code yang dipakai di seluruh dokumen (di tiap endpoint hanya subset yang 
 
 ### 2. Hapus user (soft delete)
 
-- **Method & Path**: `DELETE /users`
+- **Method & Path**: `DELETE /user`
 - **Authorization**: `user_id` diambil dari token
 - **Path Params**: `-` (tidak ada)
 
@@ -147,7 +147,7 @@ Status code yang dipakai di seluruh dokumen (di tiap endpoint hanya subset yang 
 
 ### 3. [BARU] Get profil user sendiri
 
-- **Method & Path**: `GET /users`
+- **Method & Path**: `GET /user`
 - **Authorization**: `user_id` diambil dari token
 - **Path Params**: `-` (tidak ada)
 
@@ -430,6 +430,7 @@ Status code yang dipakai di seluruh dokumen (di tiap endpoint hanya subset yang 
     {
         "id": "...",
         "full_name": "ibor",
+        "birth_date": "2024-08-15",
         "age": "2 tahun 3 bulan",
         "gender": "male",
         "photo_url": "..."
@@ -441,6 +442,7 @@ Status code yang dipakai di seluruh dokumen (di tiap endpoint hanya subset yang 
 | ----------- | -------------- | ------------------------- |
 | id          | UUID           |                           |
 | full_name   | string         |                           |
+| birth_date  | date           | format: `YYYY-MM-DD`      |
 | age         | string         | format: "X tahun Y bulan" |
 | gender      | enum           |                           |
 | photo_url   | string \| null |                           |
@@ -585,10 +587,10 @@ _(Semua indikator juga membutuhkan parameter Jenis Kelamin untuk memilih tabel)_
 - **Path Params**: `child_id` (UUID)
 - **Query Params [FIX v4: dijadikan wajib]**:
 
-| Field         | Type | Wajib | Keterangan                                                                                                                      |
-| ------------- | ---- | ----- | ------------------------------------------------------------------------------------------------------------------------------- |
-| analysis_type | enum | Ya    | salah satu dari `weight_for_age`, `height_for_age`, `weight_for_height`, `bmi_for_age`, `head_circumference_for_age`            |
-| age_range     | enum | Ya    | `0-2`, `0-12`, atau `0-60` (satuan **bulan usia anak**, dihitung dari `child.birth_date` ke `child_growth_reports.measured_at`) |
+| Field         | Type | Wajib | Keterangan                                                                                                                                                                                      |
+| ------------- | ---- | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| analysis_type | enum | Ya    | salah satu dari `weight_for_age`, `height_for_age`, `weight_for_height`, `bmi_for_age`, `head_circumference_for_age`                                                                            |
+| age_range     | enum | Ya    | `0-24` atau `24-60` (satuan **bulan usia anak**, dihitung dari `child.birth_date` ke `child_growth_reports.measured_at`; usia 24 bulan termasuk pada `0-24` dan `24-60` agar grafik tersambung) |
 
 - **Request Body**: `-` (tidak ada)
 - **Response Body [FIX v4] (200)**:
@@ -1157,7 +1159,7 @@ null
 
 ## 5. Modul: Child Nutrition
 
-> Catatan umum: `child_nutrition_reports` tidak punya kolom tanggal eksplisit — "hari ini" = record terbaru per `child_id` (`ORDER BY created_at DESC LIMIT 1`), dengan asumsi sistem hanya generate maksimal 1 record per anak per hari.
+> Catatan umum: Laporan dan menu gizi anak ditentukan secara eksplisit per tanggal (`report_date` dan `menu_date` format `YYYY-MM-DD`). Relasi menu harian dan status blocker diakses via LEFT JOIN antara `child_menu_statuses` dan `child_nutrition_reports`.
 
 ### 29. Get nutrition report + menu hari ini + shopping list (POV mother)
 
@@ -1165,41 +1167,40 @@ null
 - **Path Params**: `child_id` (UUID)
 - **Query Params**: `date` (Wajib, format `YYYY-MM-DD`)
 - **Request Body**: `-` (tidak ada)
+
+#### Kasus 1: Menu Berhasil Dibuat (`menu_status = "menu_created"`)
+
 - **Response Body (200)**:
 
 ```json
 {
-    "id": "...",
+    "id": "0c361903-32ad-4c04-bd1e-9f9b875e532c",
     "report_date": "2026-08-14",
+    "menu_status": "menu_created",
+    "message": null,
     "can_regenerate": true,
     "calories": 0,
-    "target_calories": 0,
+    "target_calories": 1350,
     "protein": 0,
-    "target_protein": 0,
+    "target_protein": 20,
     "fat": 0,
-    "target_fat": 0,
+    "target_fat": 45,
     "carbohydrate": 0,
-    "target_carbohydrate": 0,
+    "target_carbohydrate": 215,
     "status": "Normal",
     "menu": {
-        "id": "...",
-        "created_at": "...",
+        "id": "0c361903-32ad-4c04-bd1e-9f9b875e532c",
+        "created_at": "2026-08-14T07:00:00Z",
         "recipes": [
             {
-                "id": "...",
-                "name": "...",
+                "id": "0454ed87-b1ca-4a91-afda-a876015dba7b",
+                "name": "Bubur Ayam Kampung",
                 "meal_time": "breakfast",
-                "meal_texture": "...",
-                "calories": 0,
-                "protein": 0
-            },
-            {
-                "id": "...",
-                "name": "...",
-                "meal_time": "breakfast",
-                "meal_texture": "...",
-                "calories": 0,
-                "protein": 0
+                "meal_texture": "bubur halus",
+                "calories": 250,
+                "protein": 12,
+                "portions_consumed": 0,
+                "image_url": "https://pub-f0...r2.dev/recipes/bubur-ayam.png"
             }
         ]
     },
@@ -1213,25 +1214,55 @@ null
 }
 ```
 
-| Field                                                         | Type    | Keterangan                                                                                                                                                                          |
-| ------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| id                                                            | UUID    | `child_nutrition_reports.id`                                                                                                                                                        |
-| report_date                                                   | string  | Tanggal berlakunya laporan gizi (YYYY-MM-DD)                                                                                                                                        |
-| can_regenerate                                                | boolean | Indikator apakah menu hari ini bisa di-regenerate oleh AI (bernilai `false` jika resep hari ini adalah hasil 'reuse' dari hari sebelumnya)                                          |
-| calories/protein/fat/carbohydrate                             | integer | aktual                                                                                                                                                                              |
-| target_calories/target_protein/target_fat/target_carbohydrate | integer | target                                                                                                                                                                              |
-| status                                                        | string  | Ditentukan dari jumlah makronutrisi (kalori, protein, lemak, karbo) yang nilainya >= 90% dari targetnya. (4 = "normal", 3 = "kurang optimal", 2 = "Berisiko", <=1 = "sangat buruk") |
-| menu.id                                                       | UUID    | Identik dengan ID laporan (ini hanya properti penampung list recipes)                                                                                                               |
-| menu.recipes[]                                                | array   | Daftar resep/makanan yang ada di dalam menu hari ini                                                                                                                                |
-| shopping_list[]                                               | array   | Daftar bahan belanja dari menu (bahan utama / priority 1). Bahan yang sama (berdasarkan `ingredient_id`) akan digabung dan jumlah takarannya (unit) dijumlahkan secara otomatis     |
+#### Kasus 2: Menu Terblokir Klinis (`menu_status = "need_catatan_dokter"` atau `"refer_urgent"`)
+
+- **Response Body (200)**:
+
+```json
+{
+    "id": null,
+    "report_date": "2026-08-14",
+    "menu_status": "need_catatan_dokter",
+    "message": "Menu belum dibuat karena anak memerlukan catatan dokter.",
+    "can_regenerate": false,
+    "calories": 0,
+    "target_calories": 0,
+    "protein": 0,
+    "target_protein": 0,
+    "fat": 0,
+    "target_fat": 0,
+    "carbohydrate": 0,
+    "target_carbohydrate": 0,
+    "status": null,
+    "menu": null,
+    "shopping_list": []
+}
+```
+
+> **Catatan blocker:** Jika `menu_status = "refer_urgent"`, `message` berisi: _"Menu belum dibuat karena anak perlu dirujuk ke dokter/fasilitas kesehatan."_. Nilai `id`, `status`, dan `menu` bernilai `null` karena menu/laporan nutrisi memang tidak dibuat saat anak terblokir.
+
+| Field                                                         | Type          | Keterangan                                                                                                                                                     |
+| ------------------------------------------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| id                                                            | UUID / null   | `child_nutrition_reports.id` (null jika berstatus blocked)                                                                                                     |
+| report_date                                                   | string        | Tanggal berlakunya laporan gizi (YYYY-MM-DD)                                                                                                                   |
+| menu_status                                                   | string        | Status menu anak: `menu_created`, `need_catatan_dokter`, atau `refer_urgent`                                                                                   |
+| message                                                       | string / null | Pesan deskriptif ramah UI bunda ketika menu terblokir                                                                                                          |
+| can_regenerate                                                | boolean       | Indikator apakah menu hari ini bisa di-regenerate oleh AI (bernilai `false` jika resep hari ini adalah hasil 'reuse' dari hari sebelumnya atau menu terblokir) |
+| calories/protein/fat/carbohydrate                             | number        | Konsumsi nutrisi aktual                                                                                                                                        |
+| target_calories/target_protein/target_fat/target_carbohydrate | number        | Target kebutuhan gizi harian anak (ditentukan dari Catatan Dokter Prioritas 1 atau Standar AKG 2019 Prioritas 2)                                               |
+| status                                                        | string / null | Evaluasi pencapaian makronutrisi (Normal, Kurang Optimal, Berisiko, Sangat Buruk). Bernilai null jika anak berstatus blocked                                   |
+| menu                                                          | object / null | Objek menu dan daftar resep hari ini. Bernilai null jika menu terblokir                                                                                        |
+| menu.id                                                       | UUID          | Identik dengan ID laporan                                                                                                                                      |
+| menu.recipes[]                                                | array         | Daftar resep/makanan yang ada di dalam menu hari ini                                                                                                           |
+| shopping_list[]                                               | array         | Daftar bahan belanja dari menu (bahan utama / priority 1). Kosong `[]` jika menu terblokir                                                                     |
 
 - **Response Error**:
 
-| Status | Kasus                                               |
-| ------ | --------------------------------------------------- |
-| 400    | Parameter `date` tidak dikirim atau formatnya salah |
-| 403    | `child_id` bukan milik user yang login              |
-| 404    | belum ada `child_nutrition_reports` untuk hari ini  |
+| Status | Kasus                                                              |
+| ------ | ------------------------------------------------------------------ |
+| 400    | Parameter `date` tidak dikirim atau formatnya salah / invalid UUID |
+| 403    | `child_id` bukan milik user yang login                             |
+| 404    | Belum ada menu/status generate untuk tanggal ini                   |
 
 ### 30. Reuse Recipe (Tukar Menu dengan Hari Lalu)
 
@@ -1247,6 +1278,15 @@ null
 }
 ```
 
+- **Mekanisme**:
+    - `report_date` adalah tanggal laporan tujuan dan harus memiliki laporan gizi untuk `child_id` tersebut.
+    - Resep sumber harus terhubung ke laporan anak yang sama dan berasal dari tanggal sebelum `report_date`.
+    - Backend membuat snapshot resep baru (ID baru) untuk laporan tujuan; resep dan relasi sumber tidak diubah.
+    - Data bahan, langkah memasak, serta bumbu disalin ke snapshot. `is_bookmarked` pada snapshot baru selalu `false`.
+    - Resep tujuan pada `meal_time` yang sama diganti. Setiap laporan diharapkan memiliki tepat satu resep per `meal_time`; jika invariant ini tidak terpenuhi, operasi dibatalkan.
+    - Perubahan dilakukan atomik. Resep lama pada target hanya dihapus jika tidak lagi direferensikan laporan lain.
+    - `portions_consumed` pada relasi snapshot baru diinisialisasi `0`.
+
 - **Response Body (200)**:
 
 ```json
@@ -1257,11 +1297,12 @@ null
 
 - **Response Error**:
 
-| Status | Kasus                                                                   |
-| ------ | ----------------------------------------------------------------------- |
-| 400    | format body salah / `child_id` tidak valid / format `report_date` salah |
-| 403    | bukan milik user yang login                                             |
-| 404    | laporan gizi tidak ditemukan / resep sumber tidak ditemukan             |
+| Status | Kasus                                                                                                                                                                 |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400    | Format body salah / `child_id` tidak valid / format `report_date` salah / resep sumber bukan milik anak yang sama / tanggal resep sumber bukan sebelum tanggal target |
+| 403    | Pengguna tidak memiliki akses ke anak                                                                                                                                 |
+| 404    | Laporan gizi tujuan tidak ditemukan / resep sumber tidak ditemukan                                                                                                    |
+| 500    | Data slot `meal_time` pada laporan tujuan tidak konsisten / kegagalan internal transaksi atau kalkulasi nutrisi                                                       |
 
 ### 31. Update status selesai recipe
 
@@ -1393,44 +1434,109 @@ null
 
 ### 34. Tukar prioritas main_ingredients
 
+Endpoint ini memperluas operasi tukar prioritas: setelah opsi bahan dipilih, backend meminta AI Engine menyusun ulang panduan memasak lalu menyimpan perubahan bahan dan panduan secara permanen. Ini bukan preview dan bukan regenerate seluruh menu harian.
+
 - **Method & Path**: `PATCH /recipes/main-ingredients/priority`
-- **Path Params**: `-` (tidak ada)
-- **Query Params**: `-` (tidak ada)
-- **Request Body**: Array of objects untuk melakukan swap priority pada satu atau beberapa resep sekaligus.
+- **Path Params**: `-`
+- **Query Params**: `-`
+- **Autentikasi**: JWT wajib. User harus memiliki akses ke anak pemilik laporan.
+- **Granularitas**: satu request menunjuk tepat satu laporan melalui `report_id`; `selections` dapat berisi satu atau beberapa pilihan resep/slot dalam laporan tersebut. Seluruh request atomic.
+- **Target jadwal**: `report_id` menentukan satu anak dan tanggal. Setiap `recipe_id` harus terhubung ke report tersebut; jika tidak, request ditolak. Jika recipe juga dipakai report lain, backend mengisolasi perubahan dengan recipe copy-on-write dan mengganti junction hanya pada report target.
+
+#### Request Body
 
 ```json
-[
-    {
-        "recipe_id": "da1828c5-e979-4877-ac60-93c771ce160c",
-        "slot": "karbohidrat",
-        "priority": 2
-    },
-    {
-        "recipe_id": "9f3c2e11-c1f0-4665-b1a8-c0b05b6b3e6c",
-        "slot": "protein",
-        "priority": 3
-    }
-]
+{
+    "report_id": "0c361903-32ad-4c04-bd1e-9f9b875e532c",
+    "selections": [
+        {
+            "recipe_id": "da1828c5-e979-4877-ac60-93c771ce160c",
+            "slot": "protein",
+            "priority": 2
+        },
+        {
+            "recipe_id": "9f3c2e11-c1f0-4665-b1a8-c0b05b6b3e6c",
+            "slot": "sayur",
+            "priority": 3
+        }
+    ]
+}
 ```
 
-| Field     | Type    | Wajib | Keterangan                                                             |
-| --------- | ------- | ----- | ---------------------------------------------------------------------- |
-| recipe_id | UUID    | Ya    | ID dari resep yang ingin diubah bahan utamanya                         |
-| slot      | string  | Ya    | Kategori slot (mis. `karbohidrat`, `protein`, `sayur`)                 |
-| priority  | integer | Ya    | Nilai priority target yang ingin ditukar menjadi priority 1 (harus >1) |
+| Field                    | Type    | Wajib | Keterangan                                                                                           |
+| ------------------------ | ------- | ----- | ---------------------------------------------------------------------------------------------------- |
+| `report_id`              | UUID    | Ya    | ID laporan menu yang sedang diubah. Semua pilihan dalam request ini hanya berlaku untuk laporan ini. |
+| `selections`             | array   | Ya    | Daftar bahan yang ingin diganti. Minimal berisi satu pilihan.                                        |
+| `selections[].recipe_id` | UUID    | Ya    | ID resep yang ada di laporan tersebut.                                                               |
+| `selections[].slot`      | string  | Ya    | Kelompok bahan di dalam resep, misalnya `protein` atau `sayur`.                                      |
+| `selections[].priority`  | integer | Ya    | Nomor urut alternatif yang dipilih. Harus lebih dari `1` dan tersedia pada slot resep tersebut.      |
 
-- **Response Body (200)**: `-` (body kosong / 200 OK)
-- **Response Error**:
+`report_id` memberi tahu backend laporan mana yang sedang diedit. Backend hanya mengubah resep di laporan itu. Jika resep yang sama juga dipakai di laporan lain, perubahan dibuat pada salinan resep agar laporan lain tetap sama.
 
-| Status | Kasus                                                                            |
-| ------ | -------------------------------------------------------------------------------- |
-| 400    | format body tidak valid / slot kosong / priority <= 1 / `recipe_id` invalid UUID |
-| 403    | salah satu `recipe_id` bukan milik user yang login                               |
-| 500    | Internal server error                                                            |
+#### Makna “memilih priority” dan perilaku prioritas
 
-- **Catatan**:
-    - Seluruh operasi swap ini bersifat **atomic** (dalam satu DB transaction). Jika salah satu gagal atau ditolak, seluruh operasi dibatalkan.
-    - Bahan dengan `slot` dan `priority` yang dikirim akan di-set menjadi `priority = 1`, sedangkan bahan lainnya pada slot tersebut akan digeser posisinya secara berurutan.
+Angka `priority` adalah nomor alternatif pada slot resep. Contohnya, `priority: 2` berarti memilih alternatif kedua—bukan memilih resep nomor dua. Setelah berhasil, bahan pilihan menjadi bahan utama (`priority: 1`); bahan sebelumnya dan alternatif lain mengikuti urutan setelahnya. Jika pilihan bahan tidak bisa diproses, tidak ada perubahan yang disimpan.
+
+#### Alur lengkap pemrosesan
+
+1. **Autentikasi** — Handler mengambil pengguna dari JWT context. Jika pengguna tidak ada atau token tidak valid, kembalikan `401`.
+2. **Validasi body** — Body harus berupa object berisi `report_id` yang valid dan `selections` berupa array tidak kosong. Setiap item wajib memiliki UUID `recipe_id`, `slot` yang tidak kosong, dan `priority > 1`. Jika satu item tidak valid atau kombinasi `recipe_id + slot` dikirim lebih dari sekali, tolak seluruh request.
+3. **Otorisasi laporan** — Backend memastikan pengguna memiliki akses ke anak pemilik `report_id`. `report_id` menjadi penentu jadwal yang diedit; jangan mengandalkan `recipe_id` saja sebagai bukti akses.
+4. **Pastikan resep ada di laporan** — Untuk setiap pilihan, backend memastikan `recipe_id` terhubung ke `report_id` tersebut. Jika resep juga dipakai laporan lain, perubahan hanya berlaku pada laporan yang dikirim.
+5. **Validasi alternatif** — Backend memastikan alternatif yang dipilih memang tersedia untuk slot pada resep tersebut, lalu menggunakan data bahan yang tersimpan untuk membuat panduan baru.
+6. **Cegah perubahan pada makanan yang sudah dikonsumsi** — Jika `portions_consumed > 0`, resep tidak boleh diubah. Untuk request dengan beberapa pilihan, satu resep yang sudah dikonsumsi membatalkan seluruh request.
+7. **Siapkan data untuk AI** — Backend mengambil sesi resep, data alternatif, profil dan alergi anak, serta catatan dokter aktif dari database. Client tidak mengirim sesi atau takaran sebagai sumber kebenaran; backend menentukan tanggal dari laporan.
+8. **Minta panduan baru ke AI Engine** — Backend mengirim pilihan sebagai item `resep[]` ke `POST /api/v1/menu/recalculate-recipe`, maksimal lima item per panggilan. Jika lebih dari lima, kirim batch serial dan korelasikan setiap `hasil[]` memakai `request_id`. Jika satu item/batch gagal atau panduan tidak lengkap, seluruh perubahan tidak disimpan.
+9. **Simpan semua perubahan dalam satu transaksi** — Backend mengunci dan memeriksa ulang laporan, resep, pilihan, serta status konsumsi. Bahan pilihan menjadi `priority: 1`, lalu panduan memasak disimpan. Jika satu pilihan gagal, seluruh perubahan dibatalkan.
+10. **Lindungi resep yang dipakai bersama** — Jika resep juga terhubung ke laporan lain, backend membuat salinan resep beserta bahan, langkah, dan bumbunya. Hanya hubungan ke laporan yang diminta yang diarahkan ke salinan; laporan lain tetap menggunakan resep semula.
+11. **Respons** — Setelah seluruh perubahan berhasil disimpan, kembalikan `200 OK` dengan body kosong. Jika request gagal, seluruh perubahan dibatalkan dan UI mengembalikan pilihan ke keadaan sebelumnya. UI dapat memuat ulang detail resep untuk melihat panduan terbaru.
+
+#### Kontrak AI Engine dan kegagalan upstream
+
+- **Go route yang dipanggil UI** tetap `PATCH /recipes/main-ingredients/priority`.
+- Backend memanggil **AI Engine internal** `POST /api/v1/menu/recalculate-recipe`; ini dependency internal, bukan route UI.
+- Backend mengirim satu item per selection dalam `resep[]`, maksimal 5 item per panggilan. Jika selection lebih dari 5, backend mengirim batch serial berurutan. Setiap item memiliki `request_id`; hasil `hasil[]` dikorelasikan memakai ID tersebut, bukan hanya urutan.
+- Profil `anak` dalam item AI memakai `id` wajib dan tidak mengirim `nama`; backend mengambil nama tampilan dari profil database bila diperlukan, bukan dari AI. ID dan kepemilikan report harus diverifikasi; tidak ada fallback nama ke UUID.
+- `catatan_dokter` satu item recalculate adalah objek atau `null` di luar profil anak. Ini berbeda dari root request generate, yang memakai map dokter berkunci ID anak persis seperti `anak[].id`.
+- Selingan generate memiliki `id=s1/s2`, slot komponen seperti `s1a-0`, dan ID alternatif seperti `s1a-1`, scoped satu anak-hari/resep. Enum recalculate saat review tetap hanya `karbo`, `protein`, `protein_tambahan`, `sayur`, `lemak`; jangan menyatakan slot selingan otomatis dapat dimutasi melalui alur AI ini. Dukungan tersebut perlu kontrak AI yang sesuai, tanpa mengubah identitas komponen menjadi slot utama secara buatan.
+- AI dapat mengembalikan campuran hasil sukses (`panduan_masak`) dan galat domain (`error`) dalam HTTP 200. Karena Endpoint 34 atomic, satu hasil error, ID hilang/asing/duplikat, respons malformed, atau guide tidak valid menggagalkan seluruh request Go; repository tidak dipanggil dan tidak ada perubahan tersimpan. Kegagalan AI dipetakan ke `502` tanpa membocorkan detail internal.
+- `panduan_masak` adalah instruksi memasak, bukan hasil kalkulasi makro baru. Endpoint ini tidak mengubah makro resep/laporan berdasarkan asumsi.
+
+#### Data `panduan_masak` yang disimpan
+
+Endpoint menyimpan field guide berikut ke schema yang sudah ada:
+
+| Field AI         | Penyimpanan                                                  |
+| ---------------- | ------------------------------------------------------------ |
+| `tekstur`        | `recipes.meal_texture`                                       |
+| `resep_nama`     | `recipes.name`                                               |
+| `waktu_masak`    | `recipes.cooking_time`                                       |
+| `bumbu[].nama`   | `recipe_spices.name`                                         |
+| `bumbu[].satuan` | `recipe_spices.unit`                                         |
+| `langkah[]`      | `cooking_steps.instruction`, berurutan menurut `step_number` |
+
+`usia_label`, `jenis_masakan`, `cara_masak`, `catatan`, dan `bumbu[].gram` tidak disimpan. `guide.Catatan` tidak ditulis ke `recipes.description`; kolom description tidak diubah oleh Endpoint 34. Mapping ini memakai kolom yang sudah tersedia dan tidak memerlukan migration.
+
+Bahan pengganti dipersistensikan sebagai priority `1` pada `main_ingredients`. Body request tidak memuat gram; backend mengambil kode bahan, unit, dan gram alternatif dari data database yang terhubung ke `report_id + recipe_id`. Jika kuantitas yang dibutuhkan AI tidak tersedia di DB, operasi ditolak dan backend tidak mengarang nilainya.
+
+#### Respons
+
+- **Sukses (`200 OK`)**: body kosong, sesuai kontrak UI.
+- **Tidak ada partial success**: seluruh pilihan dalam request merupakan satu unit atomic; semuanya berhasil atau semuanya dibatalkan.
+
+#### Error
+
+| Status | Kasus                                                                                                                     |
+| ------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `400`  | Body malformed, UUID tidak valid, selections kosong/duplikat, slot kosong, `priority <= 1`, atau alternatif tidak sesuai. |
+| `401`  | User tidak terautentikasi.                                                                                                |
+| `403`  | User tidak memiliki akses ke anak pemilik `report_id`.                                                                    |
+| `404`  | Report, recipe pada report, atau alternatif priority tidak ditemukan.                                                     |
+| `409`  | Sesi telah dikonsumsi atau perubahan target tidak dapat diisolasi dengan aman.                                            |
+| `502`  | AI Engine tidak tersedia, item AI menghasilkan domain error, atau respons/guide tidak valid.                              |
+| `500`  | Kegagalan DB atau internal yang tidak termasuk kategori di atas.                                                          |
+
+> **Status implementasi:** Kontrak request dan route UI adalah `{report_id, selections}` dan `PATCH /recipes/main-ingredients/priority`. Integrasi AI batch, identitas profil tanpa nama, serta persistensi atomic yang dijelaskan di atas adalah target yang harus diverifikasi/diterapkan di handler/service/repository. Mapping guide tidak memerlukan migration, tetapi ketersediaan gram/nutrisi per bahan untuk merakit sesi AI belum otomatis terpenuhi. Setiap selection harus berada dalam report yang sama dan resep yang telah dikonsumsi tidak boleh dimutasi. Pembaruan 28 Oktober 2026 ini hanya dokumentasi.
 
 ### 35. Get bookmark menu
 
@@ -1513,28 +1619,33 @@ null
 - **Path Params**: `-` (tidak ada)
 - **Query Params**: `date` (Wajib, format `YYYY-MM-DD`)
 - **Request Body**: `-` (tidak ada)
-- **Response Body (200)**: Array dari object bahan utama (priority=1) dan bahan penggantinya (priority>=2) yang dikelompokkan per resep dan slot, digabung dari seluruh anak yang direlasikan ke user.
-  _(Jika tidak ada menu hari ini, akan return array kosong `[]`)_
+- **Response Body (200)**: Array kelompok laporan nutrisi (`child_nutrition_reports`) yang dapat diakses user. Setiap kelompok memuat `report_id`, nama anak, dan bahan utama (`priority = 1`) beserta penggantinya (`priority >= 2`) yang dikelompokkan per resep dan slot.
+  _(Jika tidak ada menu pada tanggal tersebut, akan return array kosong `[]`.)_
 
 ```json
 [
     {
-        "name": "Oat instan",
-        "unit": "500g",
-        "priority": 1,
-        "slot": "karbohidrat",
-        "recipe_id": "da1828c5-e979-4877-ac60-93c771ce160c",
+        "report_id": "0c361903-32ad-4c04-bd1e-9f9b875e532c",
         "child_name": "yasa",
-        "substitutes": [
+        "shopping_list": [
             {
-                "name": "havermout",
+                "name": "Oat instan",
                 "unit": "500g",
-                "priority": 2
-            },
-            {
-                "name": "gandum",
-                "unit": "300g",
-                "priority": 3
+                "priority": 1,
+                "slot": "karbohidrat",
+                "recipe_id": "da1828c5-e979-4877-ac60-93c771ce160c",
+                "substitutes": [
+                    {
+                        "name": "havermout",
+                        "unit": "500g",
+                        "priority": 2
+                    },
+                    {
+                        "name": "gandum",
+                        "unit": "300g",
+                        "priority": 3
+                    }
+                ]
             }
         ]
     }
@@ -1543,13 +1654,17 @@ null
 
 - **Response Error**:
 
-| Status | Kasus                               |
-| ------ | ----------------------------------- |
-| 401    | Token tidak ada/tidak valid         |
-| 403    | User bukan mother ataupun caregiver |
-| 500    | Internal server error               |
+| Status | Kasus                                                              |
+| ------ | ------------------------------------------------------------------ |
+| 401    | Token tidak ada/tidak valid                                        |
+| 403    | User bukan mother ataupun caregiver                                |
+| 500    | Internal server error atau data bahan melanggar invariant priority |
 
-- **Catatan**: Melakukan query JOIN kompleks dari `children` sampai `ingredients`. Menggunakan pola _grouping_ di layer Go untuk menyusun list `substitutes`.
+- **Catatan**:
+    - Satu kelompok mewakili satu `child_nutrition_report`; `child_name` berada pada tingkat kelompok agar tidak berulang pada setiap bahan.
+    - Gunakan `report_id` dari kelompok yang sama saat memanggil Endpoint 34 (`PATCH /recipes/main-ingredients/priority`). Jangan menggabungkan `selections` dari report berbeda dalam satu request.
+    - Query melakukan JOIN dari `children` sampai `ingredients`; layer Go mengelompokkan hasil menjadi `report_id → recipe_id + slot → substitutes`.
+    - Slot yang tidak memiliki satu bahan `priority = 1` dianggap pelanggaran invariant dan menghasilkan error internal, bukan respons parsial.
 
 ### 38. [BARU] Get menu hari ini + shopping list (POV caregiver)
 
@@ -1558,22 +1673,28 @@ null
 - **Path Params**: `child_id` (UUID)
 - **Query Params**: `date` (Wajib, format `YYYY-MM-DD`)
 - **Request Body**: `-` (tidak ada)
-- **Response Body (200)**: Menu hari ini beserta daftar belanja, tanpa data kalori aktual/target `nutrition_report`.
-  _(Jika tidak ada menu hari ini, akan return `menu` null/empty dan `shopping_list: []`)_
+
+#### Kasus 1: Menu Berhasil Dibuat (`menu_status = "menu_created"`)
+
+- **Response Body (200)**:
 
 ```json
 {
+    "menu_status": "menu_created",
+    "message": null,
     "menu": {
-        "id": "...",
-        "created_at": "...",
+        "id": "0c361903-32ad-4c04-bd1e-9f9b875e532c",
+        "created_at": "2026-08-14T07:00:00Z",
         "recipes": [
             {
-                "id": "...",
-                "name": "...",
+                "id": "0454ed87-b1ca-4a91-afda-a876015dba7b",
+                "name": "Bubur Ayam Kampung",
                 "meal_time": "breakfast",
-                "meal_texture": "...",
-                "calories": 0,
-                "protein": 0
+                "meal_texture": "bubur halus",
+                "calories": 250,
+                "protein": 12,
+                "portions_consumed": 0,
+                "image_url": "https://pub-f0...r2.dev/recipes/bubur-ayam.png"
             }
         ]
     },
@@ -1587,52 +1708,176 @@ null
 }
 ```
 
-- **Response Error**:
+#### Kasus 2: Menu Terblokir Klinis (`menu_status = "need_catatan_dokter"` atau `"refer_urgent"`)
 
-| Status | Kasus                              |
-| ------ | ---------------------------------- |
-| 400    | Format UUID invalid                |
-| 401    | Token tidak ada/tidak valid        |
-| 403    | User tidak punya akses ke anak ini |
-| 500    | Internal server error              |
-
-### 39. [BARU] Generate menu dari AI (Food Engine)
-
-- **Method & Path**: `POST /menu/generate`
-- **Authorization**: `user_id` diambil dari token (atau sesuai kebutuhan arsitektur)
-- **Path Params**: `-` (tidak ada)
-- **Query Params**: `-` (tidak ada)
-- **Request Body**:
+- **Response Body (200)**:
 
 ```json
 {
-    "start_date": "2026-08-14"
+    "menu_status": "refer_urgent",
+    "message": "Menu belum dibuat karena anak perlu dirujuk ke dokter/fasilitas kesehatan.",
+    "menu": null,
+    "shopping_list": []
 }
 ```
 
-- **Response Body (201)**:
+> **Catatan:** Jika `menu_status = "need_catatan_dokter"`, `message` berisi: _"Menu belum dibuat karena anak memerlukan catatan dokter."_.
+
+#### Kasus 3: Belum Ada Data Menu untuk Tanggal Ini
+
+- **Response Body (200)**:
+
+```json
+{
+    "menu_status": null,
+    "message": null,
+    "menu": null,
+    "shopping_list": []
+}
+```
+
+| Field         | Type          | Keterangan                                                                                             |
+| ------------- | ------------- | ------------------------------------------------------------------------------------------------------ |
+| menu_status   | string / null | Status menu anak: `menu_created`, `need_catatan_dokter`, `refer_urgent`, atau null jika belum ada menu |
+| message       | string / null | Pesan penjelasan bagi caregiver saat menu terblokir                                                    |
+| menu          | object / null | Objek menu dan resep hari ini. Bernilai null jika terblokir atau belum di-generate                     |
+| shopping_list | array         | Daftar belanja bahan utama untuk menu hari ini. Kosong `[]` jika terblokir atau belum di-generate      |
+
+- **Response Error**:
+
+| Status | Kasus                                        |
+| ------ | -------------------------------------------- |
+| 400    | Format UUID invalid / parameter date invalid |
+| 401    | Token tidak ada/tidak valid                  |
+| 403    | User tidak punya akses ke anak ini           |
+| 500    | Internal server error                        |
+
+### 39. [BARU] Generate menu dari AI (Food Engine)
+
+- **Method & Path**: `POST /menu/generate/from-child`.
+- **Authorization**: JWT wajib; `user_id` berasal dari token. Profil anak diambil hanya dari keluarga pengguna (ibu).
+- **Path/Query Params**: tidak ada.
+- **Request Body**: tidak diperlukan; tanggal mulai ditentukan server (UTC hari ini).
+- **Mekanisme**:
+    1. Backend menyusun envelope request ke Food Engine AI (`POST /api/v1/menu/generate`) berisi profil fisik seluruh anak aktif milik ibu (hanya UUID tanpa field `nama`) dan `catatan_dokter` yang diindeks berdasarkan UUID anak.
+    2. Hasil AI divalidasi dan disimpan secara atomik:
+        - Menu yang berhasil disimpan ke `child_nutrition_reports` (dengan target nutrisi harian yang di-resolve via Prioritas 1: Catatan Dokter `target_harian`, atau Prioritas 2: Standar AKG 2019) dan `child_nutrition_recipes`, lalu di-upsert status `'menu_created'` di `child_menu_statuses`.
+        - Anak yang terblokir disimpan statusnya (`'need_catatan_dokter'` atau `'refer_urgent'`) ke `child_menu_statuses` untuk seluruh rentang tanggal menu.
+    3. Notifikasi asinkron dikirimkan ke Ibu (`nutrition_page`) dan Pengasuh aktif terkait (`home_caregiver_page`) jika ada anak yang terblokir. Notifikasi menu mingguan baru dikirim ke pengasuh hanya jika ada anak yang berhasil dibuatkan menu (`success_count > 0`).
+
+#### A. Full Success (`201 Created`)
+
+Dihasilkan ketika **seluruh anak** berhasil dibuatkan menu lengkap 7 hari.
 
 ```json
 {
     "status": "created",
-    "message": "7 hari menu berhasil di-generate"
+    "message": "7 hari menu berhasil di-generate untuk semua anak",
+    "summary": {
+        "total_children": 2,
+        "success_count": 2,
+        "blocked_count": 0
+    },
+    "details": {
+        "menu_created": [
+            {
+                "child_id": "c1388147-3a13-43f9-ba8d-a417e29cb040",
+                "child_name": "Alya"
+            },
+            {
+                "child_id": "8e31fc57-faee-4613-8ae8-202a0a2df360",
+                "child_name": "Budi"
+            }
+        ],
+        "blocked": []
+    }
 }
 ```
 
+#### B. Partial Success (`200 OK`)
+
+Dihasilkan ketika **sebagian anak** berhasil dibuatkan menu, namun sebagian lainnya terblokir secara klinis.
+
+```json
+{
+    "status": "partial_success",
+    "message": "Menu berhasil dibuat untuk sebagian anak, sebagian anak memerlukan tindakan medis.",
+    "summary": {
+        "total_children": 2,
+        "success_count": 1,
+        "blocked_count": 1
+    },
+    "details": {
+        "menu_created": [
+            {
+                "child_id": "c1388147-3a13-43f9-ba8d-a417e29cb040",
+                "child_name": "Alya"
+            }
+        ],
+        "blocked": [
+            {
+                "child_id": "8e31fc57-faee-4613-8ae8-202a0a2df360",
+                "child_name": "Budi",
+                "status": "need_catatan_dokter",
+                "message": "Menu belum dibuat karena anak memerlukan catatan dokter."
+            }
+        ]
+    }
+}
+```
+
+#### C. All-Blocked (`200 OK`)
+
+Dihasilkan ketika **seluruh anak** terblokir secara klinis (`need_catatan_dokter` atau `refer_urgent`). HTTP `200 OK` dikembalikan karena klasifikasi klinis AI Engine berjalan sukses dan status blocker berhasil disimpan secara atomik ke database.
+
+```json
+{
+    "status": "all_blocked",
+    "message": "Seluruh anak memerlukan tindakan medis sebelum menu dapat dibuat.",
+    "summary": {
+        "total_children": 2,
+        "success_count": 0,
+        "blocked_count": 2
+    },
+    "details": {
+        "menu_created": [],
+        "blocked": [
+            {
+                "child_id": "c1388147-3a13-43f9-ba8d-a417e29cb040",
+                "child_name": "Alya",
+                "status": "need_catatan_dokter",
+                "message": "Menu belum dibuat karena anak memerlukan catatan dokter."
+            },
+            {
+                "child_id": "8e31fc57-faee-4613-8ae8-202a0a2df360",
+                "child_name": "Budi",
+                "status": "refer_urgent",
+                "message": "Menu belum dibuat karena anak perlu dirujuk ke dokter/fasilitas kesehatan."
+            }
+        ]
+    }
+}
+```
+
+| Field                  | Type    | Keterangan                                                                 |
+| ---------------------- | ------- | -------------------------------------------------------------------------- |
+| status                 | string  | Status hasil generate: `created`, `partial_success`, atau `all_blocked`    |
+| message                | string  | Pesan ringkasan hasil generate                                             |
+| summary.total_children | integer | Total anak aktif dalam keluarga                                            |
+| summary.success_count  | integer | Jumlah anak yang berhasil memperoleh menu                                  |
+| summary.blocked_count  | integer | Jumlah anak yang terblokir secara klinis                                   |
+| details.menu_created[] | array   | Daftar anak yang berhasil memperoleh menu (`child_id`, `child_name`)       |
+| details.blocked[]      | array   | Daftar anak yang terblokir (`child_id`, `child_name`, `status`, `message`) |
+
 - **Response Error**:
 
-| Status | Kasus                                                              |
-| ------ | ------------------------------------------------------------------ |
-| 400    | format body tidak valid / `start_date` tidak ada atau salah format |
-| 502    | Food Engine gagal memproses / timeout AI                           |
-| 500    | Gagal menyimpan ke database                                        |
-
-- **Catatan**: Endpoint ini adalah sebuah _Command_ asinkron (secara logika) yang memicu server untuk mem-_fetch_ profil anak, merakit payload `all_child.json`, mengirimnya ke AI (Food Engine), lalu AI membalas dengan **data menu untuk 7 hari**.
-  Backend akan melakukan iterasi 7 hari tersebut dengan mekanisme **Store and Replace** ke Database sebagai berikut:
-    1. Untuk setiap offset hari (0 hingga 6), backend menghitung target waktu penyimpanannya sebagai `target_date = start_date + offset hari`.
-    2. Backend lalu melakukan _Replace_: Jika sudah ada _record_ menu (di tabel `child_nutrition_reports`) untuk anak tersebut di tanggal `target_date` tersebut, menu lama akan dihapus dan ditimpa dengan hasil AI yang baru. Jika belum ada, maka dibuat baru (Insert).
-    3. **Pengecualian**: Jika ada menu lama di `target_date` tersebut yang memiliki status `can_regenerate=false` (yang berarti direuse/salinan dari hari sebelumnya oleh ibu), backend akan melewatinya (skip) dan menolak nge-_replace_ anak tersebut di hari bersangkutan demi menjaga riwayat menu yang telah dikustom.
-       Setelah menerima respons sukses (201), _client_ (Flutter) bertugas memanggil ulang endpoint `GET /menu/today` atau fitur riwayat 7 hari mingguan untuk merender tampilan terbaru.
+| Status | Kasus                                                                              |
+| ------ | ---------------------------------------------------------------------------------- |
+| 401    | User tidak terautentikasi                                                          |
+| 404    | Profil ibu tidak ditemukan                                                         |
+| 422    | Input domain/validasi fisik anak tidak valid pada AI Engine                        |
+| 500    | Gagal menyimpan ke database / error internal server                                |
+| 502    | AI Engine tidak dapat dihubungi atau mengembalikan respons tidak terduga/malformed |
 
 ### 40. [BARU] Get report menu by ID
 
@@ -2088,99 +2333,138 @@ WHERE c.mother_profile_id = ?
 
 ## 8. Modul: Medical
 
-### 56. Get list medical_notes aktif per anak [FIX]
+### 56. Get list medical_notes (aktif atau riwayat)
 
 - **Method & Path**: `GET /medical-notes`
+- **Auth**: wajib login; data dibatasi ke anak milik mother profile pengguna.
 - **Path Params**: `-` (tidak ada)
 - **Query Params**:
 
-| Field      | Type    | Wajib              | Keterangan                                                                                                         |
-| ---------- | ------- | ------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| status     | enum    | Ya                 | `active` (default filter `valid_until >= now()`) atau `history`                                                    |
-| child_name | string  | Tidak **[FIX v5]** | Filter berdasarkan nama anak (exact match). Jika tidak dikirim, menampilkan semua anak.                            |
-| month      | integer | Tidak **[FIX v4]** | 1-12. Default: bulan berjalan. Filter berdasarkan **nomor bulan saja** (`EXTRACT(MONTH FROM created_at) = month`). |
+| Field        | Type    | Wajib | Keterangan                                                                                                      |
+| :----------- | :------ | :---: | :-------------------------------------------------------------------------------------------------------------- |
+| `status`     | enum    |  Ya   | `active` (`end_date >= CURRENT_DATE`) atau `history` (`end_date < CURRENT_DATE`). Tidak ada default di handler. |
+| `child_name` | string  | Tidak | Filter exact match pada nama anak. Jika tidak dikirim, semua anak milik pengguna.                               |
+| `month`      | integer | Tidak | Rentang 1–12; filter `EXTRACT(MONTH FROM created_at)`. Tidak ada default bulan berjalan di handler.             |
 
 - **Request Body**: `-` (tidak ada)
-- **Response Body (200)**: Array dari `medical_notes` aktif
+- **Response Body (200)**: Array ringkasan medical notes; array kosong `[]` bila tidak ada hasil.
 
 ```json
 [
     {
-        "id": "...",
-        "valid_until": "22-07-2026",
-        "recommendation": "...",
-        "created_at": "...",
-        "child_name": "...",
-        "prohibition_count": 0,
-        "allergy_count": 0
+        "id": "uuid-string",
+        "child_name": "Budi Santoso",
+        "start_date": "01-01-2026",
+        "end_date": "22-07-2026",
+        "evaluation_target": "Meningkatkan berat badan 2kg dalam 3 bulan",
+        "created_at": "2025-01-15T10:30:00Z",
+        "restrictions": {
+            "prohibition_count": 3,
+            "spice_count": 2,
+            "cooking_method_count": 1
+        }
     }
 ]
 ```
 
 - **Response Error**:
 
-| Status | Kasus                       |
-| ------ | --------------------------- |
-| 403    | bukan milik user yang login |
+| Status | Kasus                                                                                          |
+| :----: | :--------------------------------------------------------------------------------------------- |
+|  400   | `status` tidak dikirim atau bukan `active`/`history`; `month` di luar 1–12 atau bukan integer. |
+|  401   | Pengguna tidak terautentikasi / user tidak ada di context.                                     |
+|  403   | Pengguna tidak memiliki mother profile.                                                        |
+|  500   | Kegagalan internal saat mengambil data.                                                        |
 
-- **Catatan [FIX v5]**: Filter `child_name` ditambahkan untuk menyortir berdasarkan nama anak langsung. Filter `month` tetap dipertahankan. `prohibition_count`/`allergy_count` tetap dihitung dari `medical_restrictions` per `medical_note_id`.
-
-### 57. Get riwayat medical_notes (sudah tidak aktif) [FIX]
-
-- **Method & Path**: `GET /medical-notes`
-- **Path Params**: `-` (tidak ada)
-- **Query Params**:
-
-| Field      | Type    | Wajib              | Keterangan                                                                              |
-| ---------- | ------- | ------------------ | --------------------------------------------------------------------------------------- |
-| status     | enum    | Ya                 | `history` (filter `valid_until < now()`)                                                |
-| child_name | string  | Tidak **[FIX v5]** | Filter berdasarkan nama anak (exact match). Jika tidak dikirim, menampilkan semua anak. |
-| month      | integer | Tidak **[FIX v4]** | 1-12. Default: bulan berjalan. Filter berdasarkan **nomor bulan saja**.                 |
-
-- **Request Body**: `-` (tidak ada)
-- **Response Body (200)**: Array dari riwayat `medical_notes` (sama seperti endpoint 58)
+- **Catatan**: Data diurutkan `created_at DESC`. `child_name` menggunakan exact match. Filter bulan hanya memakai nomor bulan, tanpa membatasi tahun.
 
 ```json
 [
     {
-        "id": "...",
-        "valid_date": "22-07-2026",
-        "recommendation": "...",
-        "created_at": "...",
-        "child_name": "...",
-        "prohibition_count": 0,
-        "allergy_count": 0
+        "id": "uuid-string",
+        "child_name": "Budi Santoso",
+        "start_date": "01-01-2026",
+        "end_date": "22-07-2026",
+        "evaluation_target": "Meningkatkan berat badan 2kg dalam 3 bulan",
+        "created_at": "2025-01-15T10:30:00Z",
+        "restrictions": {
+            "prohibition_count": 3,
+            "spice_count": 2,
+            "cooking_method_count": 1
+        }
     }
 ]
 ```
 
-- **Response Error**: sama seperti endpoint 56
-- **Catatan**: sama seperti catatan endpoint 56.
+- **Response Error**:
 
-### 58. Get rincian medical_notes
+| Status | Kasus                            |
+| ------ | -------------------------------- |
+| 400    | status harus active atau history |
+| 400    | month harus antara 1-12          |
+| 403    | bukan milik user yang login      |
 
-- **Method & Path [FIX]**: `GET /medical-notes/{medical_note_id}`
+- **Catatan [FIX v6]**: **REMOVED**: `recommendation`, `allergy_count`, `valid_until`. **ADDED**: `start_date`, `end_date`, `evaluation_target`, `spice_count`, `cooking_method_count`. Filter `status` sekarang menggunakan `end_date` (bukan `valid_until`). `prohibition_count`, `spice_count`, `cooking_method_count` dihitung dari `medical_restrictions` berdasarkan `type` enum. **Sorting**: data diurutkan berdasarkan `created_at` DESC (terbaru dulu).
+
+### 57. Get riwayat medical_notes
+
+Endpoint yang sama dengan endpoint 56; gunakan `status=history`.
+
+- **Method & Path**: `GET /medical-notes`
+- **Auth**: wajib login; data dibatasi ke anak milik mother profile pengguna.
+- **Path Params**: `-` (tidak ada)
+- **Query Params**: sama dengan endpoint 56, dengan `status=history`.
+- **Request Body**: `-` (tidak ada)
+- **Response Body (200)**: Array format yang sama dengan endpoint 56, hanya berisi notes dengan `end_date < CURRENT_DATE`; diurutkan `created_at DESC`.
+
+- **Response Error**: sama dengan endpoint 56.
+
+### 58. Get rincian medical_notes [FIX v6]
+
+- **Method & Path**: `GET /medical-notes/{medical_note_id}`
 - **Auth**: divalidasi lewat `medical_note_id` -> pastikan `child_id` pemilik note tsb dimiliki oleh mother/caregiver yang login.
 - **Path Params**: `medical_note_id` (UUID)
 - **Query Params**: `-` (tidak ada)
 - **Request Body**: `-` (tidak ada)
-- **Response Body (200)**: Detail `medical_notes` beserta `medical_restrictions`, `daily_nutrition_targets`, dan `child_name`
+- **Response Body (200)**: Detail `medical_notes` beserta `medical_restrictions`, `mandatory_ingredients`, `daily_nutrition_targets`, dan `child_name`
 
 ```json
 {
-    "id": "...",
-    "child_name": "...",
-    "doctor_name": "...",
-    "facility_name": "...",
-    "recommendation": "...",
-    "valid_until": "22-07-2026",
-    "created_at": "...",
-    "prohibitions": ["Makanan Keras", "Serat Tinggi"],
-    "allergies": ["Kacang Tanah", "Susu Sapi"],
+    "id": "uuid-string",
+    "child_name": "Budi Santoso",
+    "doctor_name": "Dr. Siti Rahayu",
+    "str_number": "STR-123456789",
+    "start_date": "01-01-2026",
+    "end_date": "22-07-2026",
+    "textures": ["Lembut", "Halus"],
+    "max_sugar": "50g",
+    "max_sodium": "1500mg",
+    "max_liquid": 2000,
+    "primary_intervention_goal": "Meningkatkan berat badan 2kg dalam 3 bulan",
+    "evaluation_date": "15-04-2026",
+    "evaluation_target": "Berat badan mencapai 12kg",
+    "created_at": "2025-01-15T10:30:00Z",
+    "restrictions": {
+        "prohibitions": ["Makanan Keras", "Serat Tinggi"],
+        "spices": ["Cabai", "Merica"],
+        "cooking_methods": ["Digoreng"]
+    },
+    "priority_ingredients": [
+        {
+            "item_name": "Omega-3",
+            "quantity": 500
+        }
+    ],
+    "priority_cooking_methods": [
+        {
+            "item_name": "Kukus",
+            "quantity": 1
+        }
+    ],
     "daily_nutrition_targets": [
         {
             "nutrient": "calorie",
-            "quantity": 10
+            "quantity": 1500.0
         }
     ]
 }
@@ -2188,110 +2472,170 @@ WHERE c.mother_profile_id = ?
 
 - **Response Error**:
 
-| Status | Kasus                       |
-| ------ | --------------------------- |
-| 403    | bukan milik user yang login |
-| 404    | tidak ditemukan             |
+| Status | Kasus                                                      |
+| :----: | :--------------------------------------------------------- |
+|  400   | Format `medical_note_id` bukan UUID yang valid.            |
+|  401   | Pengguna tidak terautentikasi / user tidak ada di context. |
+|  403   | Pengguna tidak memiliki akses ke medical note ini.         |
+|  404   | `medical_note_id` tidak ditemukan.                         |
+|  500   | Kegagalan internal saat mengambil detail.                  |
 
-### 59. Tambah catatan dokter
+- **Catatan**: Field tanggal pada response diformat `DD-MM-YYYY`. `max_sugar`, `max_sodium`, dan `max_liquid` nullable. Array `textures`, `restrictions` dan seluruh priority/target arrays dikembalikan sebagai array kosong bila tidak ada data. Response menggunakan `priority_ingredients` dan `priority_cooking_methods`; tidak ada field `mandatory_ingredients` pada model response aktif.
 
-- **Method & Path [FIX v4]**: `POST /medical-notes`
-- **Path Params [FIX v4]**: `-` (tidak ada — `child_id` sekarang dikirim di body, bukan di path)
+### 59. Tambah catatan dokter [FIX v6]
+
+- **Method & Path**: `POST /medical-notes`
+- **Path Params**: `-` (tidak ada)
 - **Query Params**: `-` (tidak ada)
-- **Request Body [FIX v4: tambah `child_id`, `facility_name` jadi opsional]**:
+- **Request Body**:
 
 ```json
 {
     "child_id": "2c8c5e18-0eca-4bf8-9ef0-831dbc3358cb",
-    "doctor_name": "dr. Tirta",
-    "facility_name": "RSSA",
-    "recommendation": "Berikan makanan bertekstur lembut dan tinggi kalori...",
+    "doctor_name": "Dr. Siti Rahayu",
+    "str_number": "STR-123456789",
+    "start_date": "01-01-2026",
+    "end_date": "22-07-2026",
+    "textures": ["Lembut", "Halus"],
+    "max_sugar": "50g",
+    "max_sodium": "1500mg",
+    "max_liquid": 2000,
+    "primary_intervention_goal": "Meningkatkan berat badan 2kg dalam 3 bulan",
+    "evaluation_date": "15-04-2026",
+    "evaluation_target": "Berat badan mencapai 12kg",
     "daily_nutrition_targets": [
-        { "nutrient": "calorie", "quantity": 10 },
-        { "nutrient": "protein", "quantity": 15 },
-        { "nutrient": "fat", "quantity": 20 },
-        { "nutrient": "carbohydrate", "quantity": 80 }
+        { "nutrient": "calorie", "quantity": 1500.0 },
+        { "nutrient": "protein", "quantity": 80.0 },
+        { "nutrient": "fat", "quantity": 50.0 },
+        { "nutrient": "carbohydrate", "quantity": 200.0 }
     ],
-    "prohibitions": ["Makanan Keras", "Serat Tinggi"],
-    "allergies": ["Kacang Tanah", "Susu Sapi"],
-    "valid_until": "22-07-2026"
+    "priority_ingredients": [{ "item_name": "Omega-3", "quantity": 500 }],
+    "priority_cooking_methods": [{ "item_name": "Kukus", "quantity": 1 }],
+    "restrictions": {
+        "prohibitions": ["Makanan Keras"],
+        "spices": ["Cabai"],
+        "cooking_methods": ["Digoreng"]
+    }
 }
 ```
 
-| Field                                     | Type            | Wajib              | Keterangan                                                                |
-| ----------------------------------------- | --------------- | ------------------ | ------------------------------------------------------------------------- |
-| child_id                                  | UUID            | Ya **[FIX v4]**    | anak yang dituju catatan ini                                              |
-| doctor_name                               | string          | Ya                 | maks 150 karakter, teks bebas (bukan FK)                                  |
-| facility_name                             | string          | Tidak **[FIX v4]** | maks 150 karakter                                                         |
-| recommendation                            | string          | Ya                 |                                                                           |
-| daily_nutrition_targets[].medical_note_id | string (uuid)   | Ya                 | ID rujukan ke _medical note_                                              |
-| daily_nutrition_targets[].nutrient        | string (enum)   | Ya                 | Hanya diperbolehkan: `"calories"`, `"protein"`, `"fat"`, `"carbohydrate"` |
-| daily_nutrition_targets[].quantity        | float           | Ya                 | Jumlah target nutrisi per hari (misal 150.5)                              |
-| prohibitions                              | array\<string\> | Tidak              | -> row `medical_restrictions` dengan `type='prohibition'`                 |
-| allergies                                 | array\<string\> | Tidak              | -> row `medical_restrictions` dengan `type='allergy'`                     |
-| valid_until                               | date            | Ya                 | `DD-MM-YYYY`                                                              |
+| Field                     | Type            | Wajib | Keterangan                                                                                                                                            |
+| ------------------------- | --------------- | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| child_id                  | UUID            | Ya    | Anak yang dituju catatan ini                                                                                                                          |
+| doctor_name               | string          | Ya    | Maks 150 karakter (NOT NULL)                                                                                                                          |
+| str_number                | string          | Ya    | Maks 100 karakter (NOT NULL)                                                                                                                          |
+| start_date                | date            | Ya    | Format: `DD-MM-YYYY` (NOT NULL)                                                                                                                       |
+| end_date                  | date            | Ya    | Format: `DD-MM-YYYY` (NOT NULL)                                                                                                                       |
+| textures                  | array\<string\> | Ya    | Array string, minimal 1 item (NOT NULL)                                                                                                               |
+| max_sugar                 | string          | Tidak | Nullable - format bebas (contoh: "50g")                                                                                                               |
+| max_sodium                | string          | Tidak | Nullable - format bebas (contoh: "1500mg")                                                                                                            |
+| max_liquid                | integer         | Tidak | Nullable - dalam ml                                                                                                                                   |
+| primary_intervention_goal | string          | Ya    | Text (NOT NULL)                                                                                                                                       |
+| evaluation_date           | date            | Ya    | Format: `DD-MM-YYYY` (NOT NULL)                                                                                                                       |
+| evaluation_target         | string          | Ya    | Text (NOT NULL)                                                                                                                                       |
+| daily_nutrition_targets   | array           | Ya    | Array objek dengan `nutrient` (enum) dan `quantity` (float). **WAJIB 4 nutrient lengkap** (calorie, protein, fat, carbohydrate), tidak boleh duplikat |
+| priority_ingredients      | array           | Tidak | Array objek dengan `item_name` (string) dan `quantity` (integer)                                                                                      |
+| priority_cooking_methods  | array           | Tidak | Array objek dengan `item_name` (string) dan `quantity` (integer)                                                                                      |
+| restrictions              | object          | Tidak | Objek dengan `prohibitions`, `spices`, `cooking_methods` (semua array string)                                                                         |
+
+**Nutrient enum**: `calorie`, `protein`, `fat`, `carbohydrate`
 
 - **Response Body (201)**: `{ "id": "<medical_note_id>" }`
+
 - **Response Error**:
 
 | Status | Kasus                                                         |
-| ------ | ------------------------------------------------------------- |
-| 400    | `valid_date` bukan tanggal valid                              |
-| 422    | `child_id`/`doctor_name`/`recommendation`/`valid_date` kosong |
-| 403    | `child_id` bukan milik user yang login                        |
-| 404    | `child_id` tidak ditemukan                                    |
+| :----: | :------------------------------------------------------------ |
+|  400   | Format tanggal salah atau JSON tidak dapat di-bind.           |
+|  401   | Pengguna tidak terautentikasi / user tidak ada di context.    |
+|  403   | `child_id` bukan milik pengguna.                              |
+|  404   | `child_id` tidak ditemukan.                                   |
+|  422   | Field wajib kosong atau validasi jumlah/jenis nutrient gagal. |
+|  500   | Kegagalan internal saat menyimpan.                            |
 
-- **Catatan**: `prohibitions[]` -> row `medical_restrictions` dengan `type = 'prohibition'`; `allergies[]` -> row `medical_restrictions` dengan `type = 'allergy'`.
+- **Catatan**: Tanggal request harus `DD-MM-YYYY` (format `models.DateLayout`). Field wajib mencakup `child_id`, `doctor_name`, `str_number`, `start_date`, `end_date`, `textures` minimal satu nilai, `primary_intervention_goal`, `evaluation_date`, `evaluation_target`, serta tepat empat target nutrisi unik (`calorie`, `protein`, `fat`, `carbohydrate`). `max_sugar`, `max_sodium`, `max_liquid`, priority items, dan restriction arrays opsional. Batas panjang nama dokter/STR tidak divalidasi oleh handler yang ditinjau.
 
-### 60. [BARU] Edit catatan dokter
+### 60. Edit catatan dokter [FIX v6]
 
 - **Method & Path**: `PATCH /medical-notes/{medical_note_id}`
-- **Authorization**: sama seperti endpoint 60
+- **Authorization**: sama seperti endpoint 58 (validasi ownership)
 - **Path Params**: `medical_note_id` (UUID)
 - **Query Params**: `-` (tidak ada)
-- **Request Body [FIX v4: dijabarkan eksplisit]**: semua field opsional, kirim hanya yang mau diubah
+- **Request Body**: Semua field opsional, kirim hanya yang mau diubah
 
 ```json
 {
-    "doctor_name": "dr. Tirta",
-    "facility_name": "RSSA",
-    "recommendation": "Berikan makanan bertekstur lembut dan tinggi kalori...",
-    "daily_nutrition_targets": [{ "nutrient": "calorie", "quantity": 10 }],
-    "prohibitions": ["Makanan Keras"],
-    "allergies": ["Kacang Tanah"],
-    "valid_until": "22-07-2026"
+    "doctor_name": "Dr. Siti Rahayu",
+    "str_number": "STR-987654321",
+    "start_date": "01-02-2026",
+    "end_date": "30-08-2026",
+    "textures": ["Agak Padat", "Lembut"],
+    "max_sugar": "60g",
+    "max_sodium": "1800mg",
+    "max_liquid": 2500,
+    "primary_intervention_goal": "Update goal",
+    "evaluation_date": "20-05-2026",
+    "evaluation_target": "Update target",
+    "daily_nutrition_targets": [
+        { "nutrient": "calorie", "quantity": 1600.0 },
+        { "nutrient": "protein", "quantity": 85.0 },
+        { "nutrient": "fat", "quantity": 55.0 },
+        { "nutrient": "carbohydrate", "quantity": 210.0 }
+    ],
+    "priority_ingredients": [{ "item_name": "Vitamin D", "quantity": 200 }],
+    "priority_cooking_methods": [{ "item_name": "Rebus", "quantity": 1 }],
+    "restrictions": {
+        "prohibitions": ["Makanan Keras"],
+        "spices": ["Cabai"],
+        "cooking_methods": ["Dikukus"]
+    }
 }
 ```
 
-| Field                   | Type            | Wajib | Keterangan                                                        |
-| ----------------------- | --------------- | ----- | ----------------------------------------------------------------- |
-| doctor_name             | string          | Tidak | maks 150 karakter                                                 |
-| facility_name           | string          | Tidak | maks 150 karakter                                                 |
-| recommendation          | string          | Tidak |                                                                   |
-| daily_nutrition_targets | array\<object\> | Tidak | replace-all — kirim seluruh daftar baru, bukan hanya yang berubah |
-| prohibitions            | array\<string\> | Tidak | replace-all                                                       |
-| allergies               | array\<string\> | Tidak | replace-all                                                       |
-| valid_until             | date            | Tidak | `DD-MM-YYYY`                                                      |
+| Field                     | Type            | Wajib | Keterangan                                                                                                                              |
+| ------------------------- | --------------- | ----- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| doctor_name               | string          | Tidak | Maks 150 karakter                                                                                                                       |
+| str_number                | string          | Tidak | Maks 100 karakter                                                                                                                       |
+| start_date                | date            | Tidak | Format: `DD-MM-YYYY`                                                                                                                    |
+| end_date                  | date            | Tidak | Format: `DD-MM-YYYY`                                                                                                                    |
+| textures                  | array\<string\> | Tidak | Replace all - array string, minimal 1 item                                                                                              |
+| max_sugar                 | string          | Tidak | Nullable - format bebas (contoh: "60g")                                                                                                 |
+| max_sodium                | string          | Tidak | Nullable - format bebas (contoh: "1800mg")                                                                                              |
+| max_liquid                | integer         | Tidak | Nullable - dalam ml                                                                                                                     |
+| primary_intervention_goal | string          | Tidak | Text                                                                                                                                    |
+| evaluation_date           | date            | Tidak | Format: `DD-MM-YYYY`                                                                                                                    |
+| evaluation_target         | string          | Tidak | Text                                                                                                                                    |
+| daily_nutrition_targets   | array           | Ya    | Replace all - array objek nutrient & quantity. **WAJIB 4 nutrient lengkap** (calorie, protein, fat, carbohydrate), tidak boleh duplikat |
+| priority_ingredients      | array           | Tidak | Replace all - array objek item_name & quantity (integer)                                                                                |
+| priority_cooking_methods  | array           | Tidak | Replace all - array objek item_name & quantity (integer)                                                                                |
+| restrictions              | object          | Tidak | Replace all - objek dengan `prohibitions`, `spices`, `cooking_methods` (semua array string)                                             |
 
-- **Response Body (200)**: `-` (body kosong)
+- **Request Body**: semua field selain `medical_note_id` opsional; field yang dikirim akan diubah. Untuk array/restrictions yang didukung, pengiriman mengganti seluruh isi array/kategori terkait.
+
+- **Response Body (200)**: body kosong.
+
 - **Response Error**:
 
-| Status | Kasus                       |
-| ------ | --------------------------- |
-| 403    | bukan milik user yang login |
-| 404    | tidak ditemukan             |
-| 422    | field yang diisi kosong     |
+| Status | Kasus                                                                                             |
+| :----: | :------------------------------------------------------------------------------------------------ |
+|  400   | Format `medical_note_id` tidak valid, JSON gagal di-bind, atau format tanggal salah.              |
+|  401   | Pengguna tidak terautentikasi / user tidak ada di context.                                        |
+|  403   | Pengguna tidak memiliki akses ke medical note ini.                                                |
+|  404   | `medical_note_id` tidak ditemukan.                                                                |
+|  422   | Field string yang dikirim kosong, atau `textures` / `daily_nutrition_targets` kosong/tidak valid. |
+|  500   | Kegagalan internal saat update.                                                                   |
 
-- **Catatan**: `child_id` tidak bisa diubah lewat endpoint ini (catatan medis tidak bisa dipindah ke anak lain — kalau salah anak, hapus lalu buat ulang lewat endpoint 61). Untuk `daily_nutrition_targets`/`prohibitions`/`allergies`, strategi update replace-all (sama seperti pola di endpoint 8). Celah dari v2 — sebelumnya hanya bisa create (33), tidak bisa edit kalau ada salah input (mis. salah ketik `valid_date`).
+- **Catatan**: Tanggal yang dikirim harus `DD-MM-YYYY`. PATCH hanya mengubah field yang diberikan; namun pointer scalar yang dikirim `null` tidak dapat dibedakan dari tidak dikirim dan tidak menghapus nilai nullable. `daily_nutrition_targets`, `priority_ingredients`, `priority_cooking_methods`, `textures`, dan kategori `restrictions` menggunakan replace-all bila properti tersebut diberikan. `daily_nutrition_targets` tetap harus berisi tepat empat nutrient unik yang valid.
 
-### 61. [BARU] Hapus catatan dokter
+### 61. Hapus catatan dokter
 
 - **Method & Path**: `DELETE /medical-notes/{medical_note_id}`
-- **Authorization**: sama seperti endpoint 60
+- **Authorization**: sama seperti endpoint 58 (validasi ownership)
 - **Path Params**: `medical_note_id` (UUID)
 - **Query Params**: `-` (tidak ada)
 - **Request Body**: `-` (tidak ada)
 - **Response Body (200)**: `-` (body kosong)
+
 - **Response Error**:
 
 | Status | Kasus                       |
@@ -2299,7 +2643,7 @@ WHERE c.mother_profile_id = ?
 | 403    | bukan milik user yang login |
 | 404    | tidak ditemukan             |
 
-- **Catatan**: hard delete (`medical_notes` tidak punya `deleted_at`). `medical_restrictions` & `daily_nutrition_targets` terkait ikut terhapus lewat `ON DELETE CASCADE`.
+- **Catatan**: Hard delete (`medical_notes` tidak punya `deleted_at`). `medical_restrictions`, `mandatory_ingredients`, dan `daily_nutrition_targets` terkait ikut terhapus lewat `ON DELETE CASCADE`.
 
 ---
 
@@ -2474,81 +2818,7 @@ Berdasarkan parameter warna dari ketiga status (Hijau = Normal/Sesuai/Baik, Kuni
 
 > **Catatan**: Jika `active engagement already exists`, API tetap akan mengembalikan status **200 OK** (karena secara bisnis ini tetap dianggap sebagai check-in yang sukses) namun tanpa ID _engagement_ baru.
 
-## Ringkasan Semua Endpoint (1-66)
-
-| #   | Modul                    | Method & Path                                                              | Ringkasan                                                            |
-| --- | ------------------------ | -------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| 1   | Auth & User Profile      | `PATCH /users`                                                             | Update profil user                                                   |
-| 2   | Auth & User Profile      | `DELETE /users`                                                            | Hapus user (soft delete)                                             |
-| 3   | Auth & User Profile      | `GET /users`                                                               | [BARU] Get profil user sendiri                                       |
-| 4   | Auth & User Profile      | `POST /mother-profiles`                                                    | [BARU] Daftar sebagai mother (pilih role)                            |
-| 5   | Auth & User Profile      | `POST /caregiver-profiles`                                                 | [BARU] Daftar sebagai caregiver (pilih role)                         |
-| 6   | Auth & User Profile      | `GET /mother-profiles`                                                     | [BARU] Get profil mother sendiri                                     |
-| 7   | Child Profile            | `POST /children`                                                           | Tambah profil anak                                                   |
-| 8   | Child Profile            | `PATCH /children/{child_id}`                                               | Update profil anak                                                   |
-| 9   | Child Profile            | `DELETE /children/{child_id}`                                              | [BARU] Hapus profil anak (soft delete)                               |
-| 10  | Child Profile            | `GET /children/{child_id}`                                                 | [BARU] Get detail profil anak                                        |
-| 11  | Child Profile            | `GET /children`                                                            | [BARU] Get list anak milik mother (ringan)                           |
-| 12  | Child Profile            | `GET /children/{child_id}/simple`                                          | [BARU] Get profil anak (ringan)                                      |
-| 13  | Child Growth             | `GET /children/{child_id}/growth-reports/latest`                           | Get child_growth_reports terbaru                                     |
-| 14  | Child Growth             | `GET /children/{child_id}/growth-analyses`                                 | Get child_growth_analyses (filter age-range & analysis_type) [FIX]   |
-| 15  | Child Growth             | `GET /children/{child_id}/growth-reports`                                  | Get riwayat child_growth_reports                                     |
-| 16  | Child Growth             | `POST /children/{child_id}/growth-reports`                                 | Tambah child_growth_reports                                          |
-| 17  | Child Growth             | `PATCH /growth-reports/{child_growth_report_id}`                           | [BARU] Edit child_growth_reports                                     |
-| 18  | Child Growth             | `DELETE /growth-reports/{child_growth_report_id}`                          | [BARU] Hapus child_growth_reports                                    |
-| 19  | Child Development (KPSP) | `GET /children/{child_id}/development-reports/latest`                      | Get child_development_reports terbaru + 4 domain                     |
-| 20  | Child Development (KPSP) | `GET /children/{child_id}/development-reports`                             | Get riwayat asesmen KPSP                                             |
-| 21  | Child Development (KPSP) | `GET /development-reports/{child_development_report_id}`                   | Get detail hasil asesmen KPSP                                        |
-| 22  | Child Development (KPSP) | `GET /assessment-kpsp-questions`                                           | Get pertanyaan assessment_kpsp_questions                             |
-| 23  | Child Development (KPSP) | `POST /children/{child_id}/development-reports`                            | Simpan hasil asesmen KPSP (create)                                   |
-| 24  | Child Development (KPSP) | `PATCH /development-reports/{child_development_report_id}`                 | Update hasil asesmen KPSP terbaru                                    |
-| 25  | Child Development (KPSP) | `GET /checklist-milestone-tasks`                                           | Get checklist_milestone_tasks                                        |
-| 26  | Child Development (KPSP) | `GET /children/{child_id}/development-reports/{report_id}/recommendations` | Get rekomendasi aksi KPSP berdasarkan hasil asesmen                  |
-| 27  | Child Development (KPSP) | `PATCH /children/{child_id}/checklist-milestone-progress`                  | Tandai checklist milestone (Sync / UPSERT)                           |
-| 28  | Child Development (KPSP) | `DELETE /development-reports/{child_development_report_id}`                | [BARU] Hapus development-report (salah input)                        |
-| 29  | Child Nutrition          | `GET /children/{child_id}/nutrition/today`                                 | Get nutrition report + menu hari ini + shopping list (POV mother)    |
-| 30  | Child Nutrition          | `POST /children/{child_id}/nutrition/reuse-recipe`                         | Reuse Recipe (Tukar Menu dengan Hari Lalu)                           |
-| 31  | Child Nutrition          | `PATCH /recipes/{recipe_id}/complete`                                      | Update status selesai recipe                                         |
-| 32  | Child Nutrition          | `PATCH /recipes/{recipe_id}/bookmark`                                      | [BARU] Update bookmark recipe                                        |
-| 33  | Child Nutrition          | `GET /recipes/{recipe_id}`                                                 | Get detail recipe                                                    |
-| 34  | Child Nutrition          | `PATCH /recipes/{recipe_id}/main-ingredients/{main_ingredient_id}`         | Tukar prioritas main_ingredients                                     |
-| 35  | Child Nutrition          | `GET /children/{child_id}/recipes/bookmarked`                              | Get bookmark menu                                                    |
-| 36  | Child Nutrition          | `GET /children/{child_id}/nutrition-reports`                               | [BARU] Get riwayat nutrition report per bulan                        |
-| 37  | Child Nutrition          | `GET /menu/daily-shop`                                                     | [BARU] Get list ingredient untuk daily shop (POV Mother & Caregiver) |
-| 38  | Child Nutrition          | `GET /children/{child_id}/nutrition-reports/today/shopping`                | [BARU] Get menu hari ini + shopping list (POV caregiver)             |
-| 39  | Child Nutrition          | `POST /menu/generate`                                                      | [BARU] Generate menu dari AI (Food Engine)                           |
-| 40  | Child Nutrition          | `GET /children/{child_id}/nutrition-reports/{report_id}`                   | [BARU] Get report menu by ID                                         |
-| 41  | Photos & Contacts        | `GET /mother-profiles/contacts`                                            | Get list teman (contacts)                                            |
-| 42  | Photos & Contacts        | `DELETE /contacts/{contact_id}`                                            | Hapus teman                                                          |
-| 43  | Photos & Contacts        | `GET /mother-profiles/child-photos`                                        | Get semua foto anak milik mother                                     |
-| 44  | Photos & Contacts        | `GET /contacts/{contact_id}/child-photos`                                  | Get foto anak dari suatu contact                                     |
-| 45  | Photos & Contacts        | `GET /mother-profiles/child-photos/all`                                    | Get semua foto (gabungan 39+40)                                      |
-| 46  | Photos & Contacts        | `GET /child-photos/{child_photo_id}`                                       | Get detail foto                                                      |
-| 47  | Photos & Contacts        | `POST /children/{child_id}/photos`                                         | Tambah foto (POV mother)                                             |
-| 48  | Photos & Contacts        | `POST /children/{child_id}/photos`                                         | Tambah foto (POV caregiver)                                          |
-| 49  | Photos & Contacts        | `POST /mother-profiles/contacts`                                           | [BARU] Tambah contact/teman                                          |
-| 50  | Photos & Contacts        | `PATCH /child-photos/{child_photo_id}`                                     | [BARU] Edit foto                                                     |
-| 51  | Photos & Contacts        | `DELETE /child-photos/{child_photo_id}`                                    | [BARU] Hapus foto                                                    |
-| 52  | Caregiver                | `GET /mother-profiles/caregiver-engagements`                               | Get list akses caregiver (POV mother)                                |
-| 53  | Caregiver                | `GET /mother-profiles/caregiver-engagements/revoked`                       | [BARU] Get riwayat akses caregiver yang sudah dicabut (POV mother)   |
-| 54  | Caregiver                | `DELETE /caregiver-engagements/{caregiver_engagement_id}`                  | Hapus akses caregiver                                                |
-| 55  | Caregiver                | `GET /caregiver-profiles`                                                  | Get profil caregiver [FIX]                                           |
-| 56  | Medical                  | `GET /mother-profiles/medical-notes`                                       | Get list medical_notes aktif per anak [FIX]                          |
-| 57  | Medical                  | `GET /mother-profiles/medical-notes`                                       | Get riwayat medical_notes (sudah tidak aktif) [FIX]                  |
-| 58  | Medical                  | `GET /medical-notes/{medical_note_id}`                                     | Get rincian medical_notes                                            |
-| 59  | Medical                  | `POST /medical-notes`                                                      | Tambah catatan dokter                                                |
-| 60  | Medical                  | `PATCH /medical-notes/{medical_note_id}`                                   | [BARU] Edit catatan dokter                                           |
-| 61  | Medical                  | `DELETE /medical-notes/{medical_note_id}`                                  | [BARU] Hapus catatan dokter                                          |
-| 62  | Notification             | `GET /notifications`                                                       | Get seluruh notifikasi [FIX]                                         |
-| 63  | Notification             | `GET /notifications/latest`                                                | Get notifikasi terbaru                                               |
-| 64  | Dashboard (gabungan)     | `GET /dashboard/children`                                                  | Get seluruh anak + tinggi, berat, skor KPSP, protein                 |
-| 65  | Checkin                  | `POST /checkin/generate`                                                   | Generate Checkin QR Token (POV Ibu)                                  |
-| 66  | Checkin                  | `POST /checkin/validate`                                                   | Validate Checkin QR (POV Caregiver)                                  |
-| 67  | Images                   | `POST /images/presign-upload`                                              | [BARU] Dapatkan URL Presign untuk Upload Gambar ke R2                |
-
----
-
-## 7. Modul: Images (Upload R2)
+## 12. Modul: Images (Upload R2)
 
 ### 67. [BARU] Dapatkan URL Presign untuk Upload Gambar ke R2
 
@@ -2589,3 +2859,169 @@ Berdasarkan parameter warna dari ketiga status (Hijau = Normal/Sesuai/Baik, Kuni
 | ------ | ---------------------------------------------- |
 | 400    | Parameter `category` atau `content_type` salah |
 | 403    | User tidak punya hak akses ke `child_id` tsb   |
+
+---
+
+## 13. Modul: Meal Alarm
+
+### 68. [BARU] Get daftar 5 alarm makan ibu
+
+- **Method & Path**: `GET /profile/alarms`
+- **Authorization**: `user_id` diambil dari token (harus memiliki `mother_profiles`)
+- **Path Params**: `-` (tidak ada)
+- **Query Params**: `-` (tidak ada)
+- **Request Body**: `-` (tidak ada)
+- **Response Body (200)**:
+
+```json
+[
+    {
+        "meal_time": "breakfast",
+        "title": "Sarapan",
+        "time": "07.00 - 08.00",
+        "is_active": false
+    },
+    {
+        "meal_time": "morning_snack",
+        "title": "Selingan Siang",
+        "time": "10.00 - 11.00",
+        "is_active": false
+    },
+    {
+        "meal_time": "lunch",
+        "title": "Makan Siang",
+        "time": "12.00 - 13.00",
+        "is_active": false
+    },
+    {
+        "meal_time": "afternoon_snack",
+        "title": "Selingan Sore",
+        "time": "15.00 - 16.00",
+        "is_active": false
+    },
+    {
+        "meal_time": "dinner",
+        "title": "Makan Malam",
+        "time": "18.00 - 19.00",
+        "is_active": false
+    }
+]
+```
+
+| meal_time | string | Nilai enum sesi makan (`breakfast`, `morning_snack`, `lunch`, `afternoon_snack`, `dinner`) |
+| title | string | Nama sesi makan ("Sarapan", "Selingan Siang", dst.) |
+| time | string | Rentang jam makan tetap yang didefinisikan backend |
+| is_active | boolean | Status alarm aktif (`true`) atau mati (`false`) |
+
+- **Response Error**:
+
+| Status | Kasus                                   |
+| ------ | --------------------------------------- |
+| 401    | Token tidak ada atau tidak valid        |
+| 403    | User login tidak memiliki profil mother |
+| 500    | Terjadi kesalahan internal server       |
+
+### 69. [BARU] Toggle status on/off alarm makan
+
+- **Method & Path**: `PATCH /profile/alarms/{meal_time}`
+- **Authorization**: `user_id` diambil dari token (harus memiliki `mother_profiles`)
+- **Path Params**:
+
+| Field     | Type   | Wajib | Keterangan                                |
+| --------- | ------ | ----- | ----------------------------------------- |
+| meal_time | string | Ya    | Nilai enum sesi makan yang akan di-toggle |
+
+- **Query Params**: `-` (tidak ada)
+- **Request Body**: `-` (tidak ada body)
+- **Response Body (200)**:
+
+```json
+{
+    "meal_time": "breakfast",
+    "title": "Sarapan",
+    "time": "07.00 - 08.00",
+    "is_active": true
+}
+```
+
+| 400 | `meal_time` bukan nilai enum yang valid |
+| 401 | Token tidak ada atau tidak valid |
+| 403 | User login tidak memiliki profil mother |
+| 404 | Alarm dengan `meal_time` tersebut tidak ada |
+| 500 | Terjadi kesalahan internal server |
+
+## Ringkasan Semua Endpoint (1-69)
+
+| #   | Modul                    | Method & Path                                                              | Ringkasan                                                            |
+| --- | ------------------------ | -------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| 1   | Auth & User Profile      | `PATCH /user`                                                              | Update profil user                                                   |
+| 2   | Auth & User Profile      | `DELETE /user`                                                             | Hapus user (soft delete)                                             |
+| 3   | Auth & User Profile      | `GET /user`                                                                | [BARU] Get profil user sendiri                                       |
+| 4   | Auth & User Profile      | `POST /mother-profiles`                                                    | [BARU] Daftar sebagai mother (pilih role)                            |
+| 5   | Auth & User Profile      | `POST /caregiver-profiles`                                                 | [BARU] Daftar sebagai caregiver (pilih role)                         |
+| 6   | Auth & User Profile      | `GET /mother-profiles`                                                     | [BARU] Get profil mother sendiri                                     |
+| 7   | Child Profile            | `POST /children`                                                           | Tambah profil anak                                                   |
+| 8   | Child Profile            | `PATCH /children/{child_id}`                                               | Update profil anak                                                   |
+| 9   | Child Profile            | `DELETE /children/{child_id}`                                              | [BARU] Hapus profil anak (soft delete)                               |
+| 10  | Child Profile            | `GET /children/{child_id}`                                                 | [BARU] Get detail profil anak                                        |
+| 11  | Child Profile            | `GET /children`                                                            | [BARU] Get list anak milik mother (ringan)                           |
+| 12  | Child Profile            | `GET /children/{child_id}/simple`                                          | [BARU] Get profil anak (ringan)                                      |
+| 13  | Child Growth             | `GET /children/{child_id}/growth-reports/latest`                           | Get child_growth_reports terbaru                                     |
+| 14  | Child Growth             | `GET /children/{child_id}/growth-analyses`                                 | Get child_growth_analyses (filter age-range & analysis_type) [FIX]   |
+| 15  | Child Growth             | `GET /children/{child_id}/growth-reports`                                  | Get riwayat child_growth_reports                                     |
+| 16  | Child Growth             | `POST /children/{child_id}/growth-reports`                                 | Tambah child_growth_reports                                          |
+| 17  | Child Growth             | `PATCH /growth-reports/{child_growth_report_id}`                           | [BARU] Edit child_growth_reports                                     |
+| 18  | Child Growth             | `DELETE /growth-reports/{child_growth_report_id}`                          | [BARU] Hapus child_growth_reports                                    |
+| 19  | Child Development (KPSP) | `GET /children/{child_id}/development-reports/latest`                      | Get child_development_reports terbaru + 4 domain                     |
+| 20  | Child Development (KPSP) | `GET /children/{child_id}/development-reports`                             | Get riwayat asesmen KPSP                                             |
+| 21  | Child Development (KPSP) | `GET /development-reports/{child_development_report_id}`                   | Get detail hasil asesmen KPSP                                        |
+| 22  | Child Development (KPSP) | `GET /assessment-kpsp-questions`                                           | Get pertanyaan assessment_kpsp_questions                             |
+| 23  | Child Development (KPSP) | `POST /children/{child_id}/development-reports`                            | Simpan hasil asesmen KPSP (create)                                   |
+| 24  | Child Development (KPSP) | `PATCH /development-reports/{child_development_report_id}`                 | Update hasil asesmen KPSP terbaru                                    |
+| 25  | Child Development (KPSP) | `GET /checklist-milestone-tasks`                                           | Get checklist_milestone_tasks                                        |
+| 26  | Child Development (KPSP) | `GET /children/{child_id}/development-reports/{report_id}/recommendations` | Get rekomendasi aksi KPSP berdasarkan hasil asesmen                  |
+| 27  | Child Development (KPSP) | `PATCH /children/{child_id}/checklist-milestone-progress`                  | Tandai checklist milestone (Sync / UPSERT)                           |
+| 28  | Child Development (KPSP) | `DELETE /development-reports/{child_development_report_id}`                | [BARU] Hapus development-report (salah input)                        |
+| 29  | Child Nutrition          | `GET /children/{child_id}/nutrition/today`                                 | Get nutrition report + menu hari ini + shopping list (POV mother)    |
+| 30  | Child Nutrition          | `POST /children/{child_id}/nutrition/reuse-recipe`                         | Reuse Recipe (Tukar Menu dengan Hari Lalu)                           |
+| 31  | Child Nutrition          | `PATCH /recipes/{recipe_id}/complete`                                      | Update status selesai recipe                                         |
+| 32  | Child Nutrition          | `PATCH /recipes/{recipe_id}/bookmark`                                      | [BARU] Update bookmark recipe                                        |
+| 33  | Child Nutrition          | `GET /recipes/{recipe_id}`                                                 | Get detail recipe                                                    |
+| 34  | Child Nutrition          | `PATCH /recipes/{recipe_id}/main-ingredients/{main_ingredient_id}`         | Tukar prioritas main_ingredients                                     |
+| 35  | Child Nutrition          | `GET /children/{child_id}/recipes/bookmarked`                              | Get bookmark menu                                                    |
+| 36  | Child Nutrition          | `GET /children/{child_id}/nutrition-reports`                               | [BARU] Get riwayat nutrition report per bulan                        |
+| 37  | Child Nutrition          | `GET /menu/daily-shop`                                                     | [BARU] Get list ingredient untuk daily shop (POV Mother & Caregiver) |
+| 38  | Child Nutrition          | `GET /children/{child_id}/nutrition-reports/today/shopping`                | [BARU] Get menu hari ini + shopping list (POV caregiver)             |
+| 39  | Child Nutrition          | `POST /menu/generate/from-child`                                           | [BARU] Generate menu dari AI (Food Engine)                           |
+| 40  | Child Nutrition          | `GET /children/{child_id}/nutrition-reports/{report_id}`                   | [BARU] Get report menu by ID                                         |
+| 41  | Photos & Contacts        | `GET /mother-profiles/contacts`                                            | Get list teman (contacts)                                            |
+| 42  | Photos & Contacts        | `DELETE /contacts/{contact_id}`                                            | Hapus teman                                                          |
+| 43  | Photos & Contacts        | `GET /mother-profiles/child-photos`                                        | Get semua foto anak milik mother                                     |
+| 44  | Photos & Contacts        | `GET /contacts/{contact_id}/child-photos`                                  | Get foto anak dari suatu contact                                     |
+| 45  | Photos & Contacts        | `GET /mother-profiles/child-photos/all`                                    | Get semua foto (gabungan 39+40)                                      |
+| 46  | Photos & Contacts        | `GET /child-photos/{child_photo_id}`                                       | Get detail foto                                                      |
+| 47  | Photos & Contacts        | `POST /children/{child_id}/photos`                                         | Tambah foto (POV mother)                                             |
+| 48  | Photos & Contacts        | `POST /children/{child_id}/photos`                                         | Tambah foto (POV caregiver)                                          |
+| 49  | Photos & Contacts        | `POST /mother-profiles/contacts`                                           | [BARU] Tambah contact/teman                                          |
+| 50  | Photos & Contacts        | `PATCH /child-photos/{child_photo_id}`                                     | [BARU] Edit foto                                                     |
+| 51  | Photos & Contacts        | `DELETE /child-photos/{child_photo_id}`                                    | [BARU] Hapus foto                                                    |
+| 52  | Caregiver                | `GET /mother-profiles/caregiver-engagements`                               | Get list akses caregiver (POV mother)                                |
+| 53  | Caregiver                | `GET /mother-profiles/caregiver-engagements/revoked`                       | [BARU] Get riwayat akses caregiver yang sudah dicabut (POV mother)   |
+| 54  | Caregiver                | `DELETE /caregiver-engagements/{caregiver_engagement_id}`                  | Hapus akses caregiver                                                |
+| 55  | Caregiver                | `GET /caregiver-profiles`                                                  | Get profil caregiver [FIX]                                           |
+| 56  | Medical                  | `GET /mother-profiles/medical-notes`                                       | Get list medical_notes aktif per anak [FIX]                          |
+| 57  | Medical                  | `GET /mother-profiles/medical-notes`                                       | Get riwayat medical_notes (sudah tidak aktif) [FIX]                  |
+| 58  | Medical                  | `GET /medical-notes/{medical_note_id}`                                     | Get rincian medical_notes                                            |
+| 59  | Medical                  | `POST /medical-notes`                                                      | Tambah catatan dokter                                                |
+| 60  | Medical                  | `PATCH /medical-notes/{medical_note_id}`                                   | [BARU] Edit catatan dokter                                           |
+| 61  | Medical                  | `DELETE /medical-notes/{medical_note_id}`                                  | [BARU] Hapus catatan dokter                                          |
+| 62  | Notification             | `GET /notifications`                                                       | Get seluruh notifikasi [FIX]                                         |
+| 63  | Notification             | `GET /notifications/latest`                                                | Get notifikasi terbaru                                               |
+| 64  | Dashboard (gabungan)     | `GET /dashboard/children`                                                  | Get seluruh anak + tinggi, berat, skor KPSP, protein                 |
+| 65  | Checkin                  | `POST /checkin/generate`                                                   | Generate Checkin QR Token (POV Ibu)                                  |
+| 66  | Checkin                  | `POST /checkin/validate`                                                   | Validate Checkin QR (POV Caregiver)                                  |
+| 67  | Images                   | `POST /images/presign-upload`                                              | [BARU] Dapatkan URL Presign untuk Upload Gambar ke R2                |
+| 68  | Meal Alarm               | `GET /profile/alarms`                                                      | [BARU] Get daftar 5 alarm makan ibu                                  |
+| 69  | Meal Alarm               | `PATCH /profile/alarms/{meal_time}`                                        | [BARU] Toggle status on/off alarm makan                              |
+
+---

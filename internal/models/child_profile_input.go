@@ -71,10 +71,11 @@ type ChildDetailResponse struct {
 
 // ChildListItem is one entry in the list response
 type ChildListItem struct {
-	ID        string  `json:"id"`
-	FullName  string  `json:"full_name"`
-	BirthDate time.Time `json:"-"`
-	Age       string    `json:"age"`
-	Gender    string  `json:"gender"`
-	PhotoURL  *string `json:"photo_url"`
+	ID           string    `json:"id"`
+	FullName     string    `json:"full_name"`
+	BirthDate    time.Time `json:"-"`
+	BirthDateISO string    `json:"birth_date"`
+	Age          string    `json:"age"`
+	Gender       string    `json:"gender"`
+	PhotoURL     *string   `json:"photo_url"`
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	child_nutri "nusagizi_be/internal/models/child_nutrition"
+	"nusagizi_be/internal/models/menu"
 	"regexp"
 	"strconv"
 	"strings"
@@ -24,51 +25,125 @@ func NewChildNutritionRepository(pool *pgxpool.Pool) *ChildNutritionRepository {
 	return &ChildNutritionRepository{pool: pool}
 }
 
-// GetTodayNutritionReport fetches nutrition, menu, recipes, shopping, and items for a specific date.
+// GetTodayNutritionReport fetches nutrition, menu, recipes, shopping, and items for a specific date using LEFT JOIN between child_menu_statuses and child_nutrition_reports.
 func (r *ChildNutritionRepository) GetTodayNutritionReport(ctx context.Context, childID uuid.UUID, reportDate time.Time) (*child_nutri.TodayNutritionReportResponse, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	var report child_nutri.TodayNutritionReportResponse
+	dateStr := reportDate.Format("2006-01-02")
+	report.ReportDate = dateStr
 
-	// Fetch Report Base
-	queryReport := `
-		SELECT id, report_date, calories, target_calories, protein, target_protein, fat, target_fat, carbohydrate, target_carbohydrate
-		FROM child_nutrition_reports
-		WHERE child_id = $1 AND report_date = $2
+	query := `
+		SELECT
+			cms.status,
+			cnr.id,
+			cnr.calories,
+			cnr.target_calories,
+			cnr.protein,
+			cnr.target_protein,
+			cnr.fat,
+			cnr.target_fat,
+			cnr.carbohydrate,
+			cnr.target_carbohydrate
+		FROM child_menu_statuses cms
+		LEFT JOIN child_nutrition_reports cnr
+			ON cnr.child_id = cms.child_id
+			AND cnr.report_date = cms.menu_date
+		WHERE cms.child_id = $1 AND cms.menu_date = $2
 	`
-	var rDate time.Time
-	err := r.pool.QueryRow(ctx, queryReport, childID, reportDate.Format("2006-01-02")).Scan(
-		&report.ID, &rDate, &report.Calories, &report.TargetCalories, &report.Protein, &report.TargetProtein,
-		&report.Fat, &report.TargetFat, &report.Carbohydrate, &report.TargetCarbohydrate,
+	var status string
+	var reportID *uuid.UUID
+	var calories, targetCalories, protein, targetProtein, fat, targetFat, carbohydrate, targetCarbohydrate *float64
+
+	err := r.pool.QueryRow(ctx, query, childID, dateStr).Scan(
+		&status,
+		&reportID,
+		&calories,
+		&targetCalories,
+		&protein,
+		&targetProtein,
+		&fat,
+		&targetFat,
+		&carbohydrate,
+		&targetCarbohydrate,
 	)
 	if err != nil {
-		if err == pgx.ErrNoRows {
-			return nil, fmt.Errorf("record not found")
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrNotFound
 		}
 		return nil, err
 	}
 
-	// Format date and map Report ID to Menu ID for backward compatibility
-	report.ReportDate = rDate.Format("2006-01-02")
-	report.Menu.ID = report.ID
+	report.MenuStatus = status
 
-	// Fetch Recipes from Junction
-	queryRecipes := `
-		SELECT r.id, r.name, r.meal_time, r.meal_texture, r.calories, r.protein, cnr.portions_consumed, r.is_bookmarked, r.image_url
-		FROM recipes r
-		JOIN child_nutrition_recipes cnr ON cnr.recipe_id = r.id
-		WHERE cnr.child_nutrition_report_id = $1
-		LIMIT 2
-	`
-	rows, err := r.pool.Query(ctx, queryRecipes, report.ID)
-	if err == nil {
-		defer rows.Close()
-		for rows.Next() {
-			var rec child_nutri.RecipeResponse
-			if err := rows.Scan(&rec.ID, &rec.Name, &rec.MealTime, &rec.MealTexture, &rec.Calories, &rec.Protein, &rec.PortionsConsumed, &rec.IsBookmarked, &rec.ImageURL); err == nil {
-				report.Menu.Recipes = append(report.Menu.Recipes, rec)
+	if status != "menu_created" {
+		report.CanRegenerate = false
+		report.ShoppingList = []child_nutri.ShoppingListItem{}
+		var msg string
+		switch status {
+		case "need_catatan_dokter":
+			msg = "Menu belum dibuat karena anak memerlukan catatan dokter."
+		case "refer_urgent":
+			msg = "Menu belum dibuat karena anak perlu dirujuk ke dokter/fasilitas kesehatan."
+		}
+
+		if msg != "" {
+			report.Message = &msg
+		}
+		return &report, nil
+	}
+
+	// For menu_created:
+	if reportID != nil {
+		report.ID = reportID
+		if calories != nil {
+			report.Calories = *calories
+		}
+		if targetCalories != nil {
+			report.TargetCalories = *targetCalories
+		}
+		if protein != nil {
+			report.Protein = *protein
+		}
+		if targetProtein != nil {
+			report.TargetProtein = *targetProtein
+		}
+		if fat != nil {
+			report.Fat = *fat
+		}
+		if targetFat != nil {
+			report.TargetFat = *targetFat
+		}
+		if carbohydrate != nil {
+			report.Carbohydrate = *carbohydrate
+		}
+		if targetCarbohydrate != nil {
+			report.TargetCarbohydrate = *targetCarbohydrate
+		}
+
+		menuResp := &child_nutri.MenuResponse{
+			ID: *reportID,
+		}
+
+		// Fetch Recipes from Junction
+		queryRecipes := `
+			SELECT r.id, r.name, r.meal_time, r.meal_texture, r.calories, r.protein, cnr.portions_consumed, r.is_bookmarked, r.image_url
+			FROM recipes r
+			JOIN child_nutrition_recipes cnr ON cnr.recipe_id = r.id
+			WHERE cnr.child_nutrition_report_id = $1
+			LIMIT 2
+		`
+		rows, err := r.pool.Query(ctx, queryRecipes, *reportID)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var rec child_nutri.RecipeResponse
+				if err := rows.Scan(&rec.ID, &rec.Name, &rec.MealTime, &rec.MealTexture, &rec.Calories, &rec.Protein, &rec.PortionsConsumed, &rec.IsBookmarked, &rec.ImageURL); err == nil {
+					menuResp.Recipes = append(menuResp.Recipes, rec)
+				}
 			}
 		}
+		report.Menu = menuResp
 
 		// Fetch Shopping List
 		queryShopping := `
@@ -84,7 +159,7 @@ func (r *ChildNutritionRepository) GetTodayNutritionReport(ctx context.Context, 
 				AND mi.priority = 1
 			ORDER BY i.name ASC
 		`
-		shoppingRows, err := r.pool.Query(ctx, queryShopping, report.ID)
+		shoppingRows, err := r.pool.Query(ctx, queryShopping, *reportID)
 		if err == nil {
 			defer shoppingRows.Close()
 			var rawList []child_nutri.ShoppingListItem
@@ -98,8 +173,6 @@ func (r *ChildNutritionRepository) GetTodayNutritionReport(ctx context.Context, 
 		} else {
 			report.ShoppingList = []child_nutri.ShoppingListItem{}
 		}
-	} else {
-		report.ShoppingList = []child_nutri.ShoppingListItem{}
 	}
 
 	if report.ShoppingList == nil {
@@ -151,73 +224,111 @@ func (r *ChildNutritionRepository) GetReportMenuByID(ctx context.Context, childI
 	return &menu, nil
 }
 
-// GetTodayMenuShopping gets the menu and aggregated shopping list for a specific date.
+// GetTodayMenuShopping gets the menu and aggregated shopping list for a specific date using LEFT JOIN between child_menu_statuses and child_nutrition_reports.
 func (r *ChildNutritionRepository) GetTodayMenuShopping(ctx context.Context, childID uuid.UUID, targetDate time.Time) (*child_nutri.MenuShoppingResponse, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
 	var res child_nutri.MenuShoppingResponse
+	res.ShoppingList = []child_nutri.ShoppingListItem{}
+	dateStr := targetDate.Format("2006-01-02")
 
-	// Fetch Menu & Recipes using a single query to get menu
-	queryMenu := `
-		SELECT id, created_at
-		FROM child_nutrition_reports
-		WHERE child_id = $1 
-			AND report_date = $2
+	query := `
+		SELECT
+			cms.status,
+			cnr.id,
+			cnr.created_at
+		FROM child_menu_statuses cms
+		LEFT JOIN child_nutrition_reports cnr
+			ON cnr.child_id = cms.child_id
+			AND cnr.report_date = cms.menu_date
+		WHERE cms.child_id = $1 AND cms.menu_date = $2
 	`
-	err := r.pool.QueryRow(ctx, queryMenu, childID, targetDate).Scan(&res.Menu.ID, &res.Menu.CreatedAt)
+	var status string
+	var reportID *uuid.UUID
+	var createdAt *time.Time
+
+	err := r.pool.QueryRow(ctx, query, childID, dateStr).Scan(&status, &reportID, &createdAt)
 	if err != nil {
-		if err == pgx.ErrNoRows {
-			res.ShoppingList = []child_nutri.ShoppingListItem{}
+		if errors.Is(err, pgx.ErrNoRows) {
 			return &res, nil
 		}
 		return nil, err
 	}
 
-	// Fetch Recipes
-	queryRecipes := `
-		SELECT r.id, r.name, r.meal_time, r.meal_texture, r.calories, r.protein, cnr.portions_consumed, r.image_url
-		FROM recipes r
-		JOIN child_nutrition_recipes cnr ON cnr.recipe_id = r.id
-		WHERE cnr.child_nutrition_report_id = $1
-	`
-	rows, err := r.pool.Query(ctx, queryRecipes, res.Menu.ID)
-	if err == nil {
-		defer rows.Close()
-		for rows.Next() {
-			var rec child_nutri.RecipeResponse
-			if err := rows.Scan(&rec.ID, &rec.Name, &rec.MealTime, &rec.MealTexture, &rec.Calories, &rec.Protein, &rec.PortionsConsumed, &rec.ImageURL); err == nil {
-				res.Menu.Recipes = append(res.Menu.Recipes, rec)
-			}
+	res.MenuStatus = &status
+
+	if status != "menu_created" {
+		var msg string
+		switch status {
+		case "need_catatan_dokter":
+			msg = "Menu belum dibuat karena anak memerlukan catatan dokter."
+		case "refer_urgent":
+			msg = "Menu belum dibuat karena anak perlu dirujuk ke dokter/fasilitas kesehatan."
 		}
+
+		if msg != "" {
+			res.Message = &msg
+		}
+		return &res, nil
 	}
 
-	// Fetch Shopping List
-	queryShopping := `
-		SELECT
-			i.id   AS ingredient_id,
-			i.name AS ingredient_name,
-			mi.unit
-		FROM main_ingredients mi
-		JOIN ingredients i ON i.id = mi.ingredient_id
-		JOIN child_nutrition_recipes cnr ON cnr.recipe_id = mi.recipe_id
-		WHERE cnr.child_nutrition_report_id = $1
-			AND mi.priority = 1
-		ORDER BY i.name ASC
-	`
-	shoppingRows, err := r.pool.Query(ctx, queryShopping, res.Menu.ID)
-	if err == nil {
-		defer shoppingRows.Close()
-		var rawList []child_nutri.ShoppingListItem
-		for shoppingRows.Next() {
-			var sr child_nutri.ShoppingListItem
-			if err := shoppingRows.Scan(&sr.IngredientID, &sr.Name, &sr.Unit); err == nil {
-				rawList = append(rawList, sr)
+	// For menu_created:
+	if reportID != nil {
+		var rCreatedAt time.Time
+		if createdAt != nil {
+			rCreatedAt = *createdAt
+		}
+		menuResp := &child_nutri.MenuResponse{
+			ID:        *reportID,
+			CreatedAt: rCreatedAt,
+		}
+
+		// Fetch Recipes
+		queryRecipes := `
+			SELECT r.id, r.name, r.meal_time, r.meal_texture, r.calories, r.protein, cnr.portions_consumed, r.image_url
+			FROM recipes r
+			JOIN child_nutrition_recipes cnr ON cnr.recipe_id = r.id
+			WHERE cnr.child_nutrition_report_id = $1
+		`
+		rows, err := r.pool.Query(ctx, queryRecipes, *reportID)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var rec child_nutri.RecipeResponse
+				if err := rows.Scan(&rec.ID, &rec.Name, &rec.MealTime, &rec.MealTexture, &rec.Calories, &rec.Protein, &rec.PortionsConsumed, &rec.ImageURL); err == nil {
+					menuResp.Recipes = append(menuResp.Recipes, rec)
+				}
 			}
 		}
-		res.ShoppingList = aggregateShoppingList(rawList)
-	} else {
-		res.ShoppingList = []child_nutri.ShoppingListItem{}
+		res.Menu = menuResp
+
+		// Fetch Shopping List
+		queryShopping := `
+			SELECT
+				i.id   AS ingredient_id,
+				i.name AS ingredient_name,
+				mi.unit
+			FROM main_ingredients mi
+			JOIN ingredients i ON i.id = mi.ingredient_id
+			JOIN recipes r ON r.id = mi.recipe_id
+			JOIN child_nutrition_recipes cnr ON cnr.recipe_id = mi.recipe_id
+			WHERE cnr.child_nutrition_report_id = $1
+				AND mi.priority = 1
+			ORDER BY i.name ASC
+		`
+		shoppingRows, err := r.pool.Query(ctx, queryShopping, *reportID)
+		if err == nil {
+			defer shoppingRows.Close()
+			var rawList []child_nutri.ShoppingListItem
+			for shoppingRows.Next() {
+				var sr child_nutri.ShoppingListItem
+				if err := shoppingRows.Scan(&sr.IngredientID, &sr.Name, &sr.Unit); err == nil {
+					rawList = append(rawList, sr)
+				}
+			}
+			res.ShoppingList = aggregateShoppingList(rawList)
+		}
 	}
 
 	if res.ShoppingList == nil {
@@ -237,10 +348,12 @@ func (r *ChildNutritionRepository) GetReportByChildAndDate(ctx context.Context, 
 			AND report_date = $2`
 
 	var rDate time.Time
-	err := r.pool.QueryRow(ctx, query, childID, reportDate.Format("2006-01-02")).Scan(&report.ID, &rDate)
+	var id uuid.UUID
+	err := r.pool.QueryRow(ctx, query, childID, reportDate.Format("2006-01-02")).Scan(&id, &rDate)
 	if err != nil {
 		return nil, err
 	}
+	report.ID = &id
 	report.ReportDate = rDate.Format("2006-01-02")
 	return &report, nil
 }
@@ -444,9 +557,9 @@ func (r *ChildNutritionRepository) GetRecipeDetail(ctx context.Context, recipeID
 	return &detail, nil
 }
 
-// SwapMainIngredientPriority sets target ingredient to priority 1, shifts others down for multiple requests atomically.
-func (r *ChildNutritionRepository) SwapMainIngredientPriority(ctx context.Context, requests []child_nutri.SwapPriorityRequest) error {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+// SwapMainIngredientPriority applies selections only to the supplied report, using copy-on-write for shared recipes.
+func (r *ChildNutritionRepository) SwapMainIngredientPriority(ctx context.Context, request child_nutri.SwapPriorityRequest, authorizedChildID uuid.UUID, guides map[uuid.UUID]menu.FoodEnginePanduanMasak) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
 	tx, err := r.pool.Begin(ctx)
@@ -455,32 +568,375 @@ func (r *ChildNutritionRepository) SwapMainIngredientPriority(ctx context.Contex
 	}
 	defer tx.Rollback(ctx)
 
-	query := `
-		WITH ranked AS (
-			SELECT id,
-					ROW_NUMBER() OVER (
-						ORDER BY CASE WHEN priority = $3 THEN 0 ELSE priority END ASC
-					) AS new_priority
-			FROM main_ingredients
-			WHERE recipe_id = $1 AND slot = $2 AND priority <= $3
-		)
-		UPDATE main_ingredients mi
-		SET priority = r.new_priority
-		FROM ranked r
-		WHERE mi.id = r.id;
+	// Verify report existence and child authorization
+	queryCheckReport := `
+		SELECT child_id 
+		FROM child_nutrition_reports 
+		WHERE id = $1 
+		FOR UPDATE
+	`
+	var childID uuid.UUID
+	err = tx.QueryRow(ctx, queryCheckReport, request.ReportID).Scan(&childID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("%w: report", ErrNotFound)
+		}
+		return err
+	}
+	if childID != authorizedChildID {
+		return fmt.Errorf("%w: report child mismatch", ErrForbidden)
+	}
+
+	queryTargetRecipe := `
+		SELECT r.id, cnr.portions_consumed
+		FROM child_nutrition_recipes cnr
+		JOIN recipes r ON r.id = cnr.recipe_id
+		WHERE cnr.child_nutrition_report_id = $1 AND r.id = $2
+		FOR UPDATE OF cnr, r
 	`
 
-	for _, req := range requests {
-		tag, err := tx.Exec(ctx, query, req.RecipeID, req.Slot, req.Priority)
+	queryCheckPriority := `
+		SELECT priority
+		FROM main_ingredients
+		WHERE recipe_id = $1 AND slot = $2 AND priority = $3
+		FOR UPDATE
+	`
+
+	queryCheckShared := `
+		SELECT EXISTS (
+			SELECT 1 
+			FROM child_nutrition_recipes 
+			WHERE recipe_id = $1 AND child_nutrition_report_id != $2
+		)
+	`
+
+	queryCloneRecipe := `
+		INSERT INTO recipes (
+			name, meal_time, meal_texture, calories, protein, carbohydrate, fat, 
+			description, image_url, cooking_time, is_bookmarked
+		)
+		SELECT 
+			name, meal_time, meal_texture, calories, protein, carbohydrate, fat, 
+			description, image_url, cooking_time, false
+		FROM recipes 
+		WHERE id = $1 
+		RETURNING id
+	`
+
+	queryCloneIngredients := `
+		INSERT INTO main_ingredients (
+			recipe_id, ingredient_id, unit, priority, slot, gram_mentah, gram_matang
+		)
+		SELECT $1, ingredient_id, unit, priority, slot, gram_mentah, gram_matang
+		FROM main_ingredients 
+		WHERE recipe_id = $2
+	`
+
+	queryCloneSteps := `
+		INSERT INTO cooking_steps (recipe_id, step_number, instruction, image_url)
+		SELECT $1, step_number, instruction, image_url
+		FROM cooking_steps 
+		WHERE recipe_id = $2
+	`
+
+	queryCloneSpices := `
+		INSERT INTO recipe_spices (recipe_id, name, unit)
+		SELECT $1, name, unit
+		FROM recipe_spices 
+		WHERE recipe_id = $2
+	`
+
+	queryRelinkJunction := `
+		UPDATE child_nutrition_recipes 
+		SET recipe_id = $1 
+		WHERE child_nutrition_report_id = $2 AND recipe_id = $3
+	`
+
+	queryShiftPriorities := `
+		UPDATE main_ingredients 
+		SET priority = priority + 10000 
+		WHERE recipe_id = $1 AND slot = $2
+	`
+
+	queryApplyNewPriority := `
+		UPDATE main_ingredients 
+		SET priority = CASE 
+			WHEN priority = $3 + 10000 THEN 1 
+			WHEN priority < $3 + 10000 THEN priority - 9999 
+			ELSE priority - 10000 
+		END 
+		WHERE recipe_id = $1 AND slot = $2
+	`
+
+	queryUpdateRecipe := `
+		UPDATE recipes 
+		SET name = $1, meal_texture = $2, cooking_time = $3 
+		WHERE id = $4
+	`
+
+	queryDeleteSteps := `DELETE FROM cooking_steps WHERE recipe_id = $1`
+	queryInsertStep := `
+		INSERT INTO cooking_steps (recipe_id, step_number, instruction, image_url) 
+		VALUES ($1, $2, $3, '')
+	`
+
+	queryDeleteSpices := `DELETE FROM recipe_spices WHERE recipe_id = $1`
+	queryInsertSpice := `
+		INSERT INTO recipe_spices (recipe_id, name, unit) 
+		VALUES ($1, $2, $3)
+	`
+
+	for _, selection := range request.Selections {
+		var targetRecipeID uuid.UUID
+		var portions float64
+
+		err = tx.QueryRow(ctx, queryTargetRecipe, request.ReportID, selection.RecipeID).Scan(&targetRecipeID, &portions)
 		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return fmt.Errorf("%w: recipe is not part of report", ErrNotFound)
+			}
 			return err
 		}
-		if tag.RowsAffected() == 0 {
-			return fmt.Errorf("record not found or no rows updated for recipe_id %s", req.RecipeID)
+		if portions > 0 {
+			return fmt.Errorf("%w: recipe already consumed", ErrConflict)
+		}
+
+		guide, ok := guides[selection.RecipeID]
+		if !ok {
+			return fmt.Errorf("%w: missing recalculated guide for recipe %s", ErrConflict, selection.RecipeID)
+		}
+		if strings.TrimSpace(guide.Tekstur) == "" || strings.TrimSpace(guide.ResepNama) == "" || strings.TrimSpace(guide.WaktuMasak) == "" || len(guide.Langkah) == 0 {
+			return fmt.Errorf("%w: invalid guide: missing required fields", ErrConflict)
+		}
+		for _, step := range guide.Langkah {
+			if strings.TrimSpace(step) == "" {
+				return fmt.Errorf("%w: invalid guide: empty cooking step", ErrConflict)
+			}
+		}
+		for _, spice := range guide.Bumbu {
+			if strings.TrimSpace(spice.Nama) == "" || strings.TrimSpace(spice.Satuan) == "" {
+				return fmt.Errorf("%w: invalid guide: invalid spice", ErrConflict)
+			}
+		}
+
+		var oldPriority int
+		err = tx.QueryRow(ctx, queryCheckPriority, targetRecipeID, selection.Slot, selection.Priority).Scan(&oldPriority)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return fmt.Errorf("%w: alternative priority", ErrNotFound)
+			}
+			return err
+		}
+		if oldPriority <= 1 {
+			return fmt.Errorf("%w: selected priority must be > 1", ErrConflict)
+		}
+
+		var shared bool
+		if err := tx.QueryRow(ctx, queryCheckShared, targetRecipeID, request.ReportID).Scan(&shared); err != nil {
+			return err
+		}
+		if shared {
+			var cloneID uuid.UUID
+			err = tx.QueryRow(ctx, queryCloneRecipe, targetRecipeID).Scan(&cloneID)
+			if err != nil {
+				return err
+			}
+			if _, err = tx.Exec(ctx, queryCloneIngredients, cloneID, targetRecipeID); err != nil {
+				return err
+			}
+			if _, err = tx.Exec(ctx, queryCloneSteps, cloneID, targetRecipeID); err != nil {
+				return err
+			}
+			if _, err = tx.Exec(ctx, queryCloneSpices, cloneID, targetRecipeID); err != nil {
+				return err
+			}
+
+			result, err := tx.Exec(ctx, queryRelinkJunction, cloneID, request.ReportID, targetRecipeID)
+			if err != nil {
+				return err
+			}
+			if result.RowsAffected() != 1 {
+				return fmt.Errorf("%w: report recipe relink changed unexpected row count", ErrConflict)
+			}
+			targetRecipeID = cloneID
+		}
+
+		// Temporarily move priorities out of the normal range to avoid unique ingredient constraint collisions.
+		if _, err := tx.Exec(ctx, queryShiftPriorities, targetRecipeID, selection.Slot); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, queryApplyNewPriority, targetRecipeID, selection.Slot, selection.Priority); err != nil {
+			return err
+		}
+
+		if _, err := tx.Exec(ctx, queryUpdateRecipe, guide.ResepNama, guide.Tekstur, guide.WaktuMasak, targetRecipeID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, queryDeleteSteps, targetRecipeID); err != nil {
+			return err
+		}
+		for i, step := range guide.Langkah {
+			if _, err := tx.Exec(ctx, queryInsertStep, targetRecipeID, i+1, step); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.Exec(ctx, queryDeleteSpices, targetRecipeID); err != nil {
+			return err
+		}
+		for _, spice := range guide.Bumbu {
+			if _, err := tx.Exec(ctx, queryInsertSpice, targetRecipeID, spice.Nama, spice.Satuan); err != nil {
+				return err
+			}
 		}
 	}
 
 	return tx.Commit(ctx)
+}
+
+// GetChildIDByReportID resolves the child that owns a nutrition report.
+func (r *ChildNutritionRepository) GetChildIDByReportID(ctx context.Context, reportID uuid.UUID) (uuid.UUID, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	var childID uuid.UUID
+	query := `
+		SELECT child_id 
+		FROM child_nutrition_reports 
+		WHERE id = $1
+	`
+	err := r.pool.QueryRow(ctx, query, reportID).Scan(&childID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return uuid.Nil, fmt.Errorf("%w: report", ErrNotFound)
+		}
+		return uuid.Nil, err
+	}
+	return childID, nil
+}
+
+// GetRecipeRecalculationTarget loads trusted data required for AI recalculation.
+func (r *ChildNutritionRepository) GetRecipeRecalculationTarget(ctx context.Context, reportID, recipeID uuid.UUID, slot string, priority int) (*child_nutri.RecipeRecalculationTarget, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	query := `
+		SELECT 
+			cnrpt.child_id, 
+			cnrpt.report_date, 
+			cnr.portions_consumed,
+			mi.ingredient_id, 
+			mi.gram_mentah, 
+			mi.gram_matang
+		FROM child_nutrition_recipes cnr
+		JOIN child_nutrition_reports cnrpt ON cnrpt.id = cnr.child_nutrition_report_id
+		JOIN main_ingredients mi ON mi.recipe_id = cnr.recipe_id AND mi.slot = $3 AND mi.priority = $4
+		WHERE cnr.child_nutrition_report_id = $1 AND cnr.recipe_id = $2
+	`
+
+	var target child_nutri.RecipeRecalculationTarget
+	err := r.pool.QueryRow(ctx, query, reportID, recipeID, slot, priority).Scan(
+		&target.ChildID,
+		&target.ReportDate,
+		&target.PortionsConsumed,
+		&target.IngredientID,
+		&target.GramMentah,
+		&target.GramMatang,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("%w: report recipe or alternative", ErrNotFound)
+		}
+		return nil, err
+	}
+
+	if target.GramMentah == nil || target.GramMatang == nil {
+		return nil, fmt.Errorf("%w: alternative gram values missing", ErrConflict)
+	}
+
+	return &target, nil
+}
+
+// BuildRecipeRecalculationItem loads a report-scoped recipe and assembles the source session expected by the AI engine.
+func (r *ChildNutritionRepository) BuildRecipeRecalculationItem(ctx context.Context, reportID uuid.UUID, selection child_nutri.SwapPrioritySelection, target *child_nutri.RecipeRecalculationTarget, requestID string) (menu.RecalculateRecipeItem, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	// Recalculate AI currently supports only the five main ingredient slots.
+	switch selection.Slot {
+	case "karbo", "protein", "protein_tambahan", "sayur", "lemak":
+	default:
+		return menu.RecalculateRecipeItem{}, fmt.Errorf("%w: unsupported recalculate slot %q", ErrConflict, selection.Slot)
+	}
+
+	const recipeQuery = `
+		SELECT rec.calories
+		FROM recipes rec
+		JOIN child_nutrition_recipes cnr ON cnr.recipe_id = rec.id
+		WHERE cnr.child_nutrition_report_id = $1 AND rec.id = $2
+	`
+	var sessionEnergy float64
+	if err := r.pool.QueryRow(ctx, recipeQuery, reportID, selection.RecipeID).Scan(&sessionEnergy); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return menu.RecalculateRecipeItem{}, fmt.Errorf("%w: report recipe", ErrNotFound)
+		}
+		return menu.RecalculateRecipeItem{}, err
+	}
+
+	const ingredientsQuery = `
+		SELECT mi.slot, mi.ingredient_id, i.name, mi.gram_mentah, mi.gram_matang, mi.unit, COALESCE(i.price, '')
+		FROM main_ingredients mi
+		JOIN ingredients i ON i.id = mi.ingredient_id
+		WHERE mi.recipe_id = $1 AND mi.priority = 1
+		ORDER BY mi.slot
+	`
+	rows, err := r.pool.Query(ctx, ingredientsQuery, selection.RecipeID)
+	if err != nil {
+		return menu.RecalculateRecipeItem{}, err
+	}
+	defer rows.Close()
+
+	var ingredients []menu.FoodEngineBahan
+	for rows.Next() {
+		var ingredient menu.FoodEngineBahan
+		var rawGram, cookedGram *float64
+		if err := rows.Scan(&ingredient.Slot, &ingredient.Kode, &ingredient.Nama,
+			&rawGram, &cookedGram, &ingredient.Satuan, &ingredient.Harga); err != nil {
+			return menu.RecalculateRecipeItem{}, err
+		}
+		if rawGram != nil {
+			ingredient.GramMentah = *rawGram
+		}
+		if cookedGram != nil {
+			ingredient.GramMatang = *cookedGram
+		}
+		ingredients = append(ingredients, ingredient)
+	}
+	if err := rows.Err(); err != nil {
+		return menu.RecalculateRecipeItem{}, err
+	}
+	if len(ingredients) == 0 {
+		return menu.RecalculateRecipeItem{}, fmt.Errorf("%w: recipe ingredients missing", ErrConflict)
+	}
+
+	energyTarget := sessionEnergy
+	if energyTarget <= 0 {
+		energyTarget = 200.0
+	}
+
+	return menu.RecalculateRecipeItem{
+		RequestID: requestID,
+		Sesi: menu.RecalculateSesiInput{
+			Bahan: ingredients,
+			Makro: map[string]menu.FoodEngineMakroItem{
+				"energi": {Target: energyTarget},
+			},
+		},
+		TanggalSesi:         target.ReportDate.Format("2006-01-02"),
+		Slot:                selection.Slot,
+		KodePengganti:       target.IngredientID,
+		GramMentahPengganti: *target.GramMentah,
+		GramMatangPengganti: *target.GramMatang,
+	}, nil
 }
 
 // GetBookmarkedRecipes returns all bookmarked recipes for a specific child.
@@ -522,8 +978,8 @@ func (r *ChildNutritionRepository) GetBookmarkedRecipes(ctx context.Context, chi
 	return recipes, nil
 }
 
-// GetNutritionReportsByMonth aggregates monthly data.
-func (r *ChildNutritionRepository) GetNutritionReportsByMonth(ctx context.Context, childID uuid.UUID, month, year int) ([]child_nutri.NutritionReportSummaryResponse, error) {
+// GetNutritionReportsByMonth aggregates monthly data up to beforeDate (YYYY-MM-DD).
+func (r *ChildNutritionRepository) GetNutritionReportsByMonth(ctx context.Context, childID uuid.UUID, month, year int, beforeDate string) ([]child_nutri.NutritionReportSummaryResponse, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	query := `
@@ -537,7 +993,7 @@ func (r *ChildNutritionRepository) GetNutritionReportsByMonth(ctx context.Contex
 			r.target_protein,
 			r.fat, 
 			r.target_fat,
-			r.carbohydrate,
+			r.carbohydrate, 
 			r.target_carbohydrate,
 			COALESCE(
 				ARRAY_AGG(rec.meal_time) FILTER (WHERE cnr.portions_consumed > 0), 
@@ -548,18 +1004,19 @@ func (r *ChildNutritionRepository) GetNutritionReportsByMonth(ctx context.Contex
 		LEFT JOIN recipes rec ON rec.id = cnr.recipe_id
 		WHERE 
 			r.child_id = $1 
-			AND EXTRACT(MONTH FROM r.report_date) = $2 
-			AND EXTRACT(YEAR FROM r.report_date) = $3
+			AND EXTRACT(MONTH FROM r.report_date)::int = $2::int
+			AND EXTRACT(YEAR FROM r.report_date)::int = $3::int
+			AND r.report_date < $4::date
 		GROUP BY r.id
 		ORDER BY r.report_date ASC
 	`
-	rows, err := r.pool.Query(ctx, query, childID, month, year)
+	rows, err := r.pool.Query(ctx, query, childID, month, year, beforeDate)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	var results []child_nutri.NutritionReportSummaryResponse
+	results := make([]child_nutri.NutritionReportSummaryResponse, 0)
 	for rows.Next() {
 		var res child_nutri.NutritionReportSummaryResponse
 		var rDate time.Time
@@ -579,16 +1036,17 @@ func (r *ChildNutritionRepository) GetNutritionReportsByMonth(ctx context.Contex
 }
 
 // GetDailyShopByMother fetches daily shop ingredients for all children of a mother.
-func (r *ChildNutritionRepository) GetDailyShopByMother(ctx context.Context, motherProfileID uuid.UUID, targetDate time.Time) ([]child_nutri.DailyShopIngredient, error) {
+func (r *ChildNutritionRepository) GetDailyShopByMother(ctx context.Context, motherProfileID uuid.UUID, targetDate time.Time) ([]child_nutri.DailyShopReport, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
 	query := `
-		SELECT 
-			c.full_name, 
-			mi.recipe_id, 
-			mi.slot, 
-			mi.unit, 
+		SELECT
+			cnr.id AS report_id,
+			c.full_name,
+			mi.recipe_id,
+			mi.slot,
+			mi.unit,
 			mi.priority,
 			i.name AS ingredient_name
 		FROM children c
@@ -600,7 +1058,7 @@ func (r *ChildNutritionRepository) GetDailyShopByMother(ctx context.Context, mot
 		WHERE c.mother_profile_id = $1
 			AND cnr.report_date = $2
 			AND c.deleted_at IS NULL
-		ORDER BY c.full_name, mi.recipe_id, mi.slot, mi.priority ASC
+		ORDER BY cnr.id, c.full_name, mi.recipe_id, mi.slot, mi.priority ASC
 	`
 	rows, err := r.pool.Query(ctx, query, motherProfileID, targetDate)
 	if err != nil {
@@ -608,27 +1066,33 @@ func (r *ChildNutritionRepository) GetDailyShopByMother(ctx context.Context, mot
 	}
 	defer rows.Close()
 
-	var flatRows []FlatIngredientRow
+	flatRows := make([]FlatIngredientRow, 0)
 	for rows.Next() {
 		var row FlatIngredientRow
-		if err := rows.Scan(&row.ChildName, &row.RecipeID, &row.Slot, &row.Unit, &row.Priority, &row.IngredientName); err == nil {
-			flatRows = append(flatRows, row)
+		if err := rows.Scan(&row.ReportID, &row.ChildName, &row.RecipeID, &row.Slot, &row.Unit, &row.Priority, &row.IngredientName); err != nil {
+			return nil, fmt.Errorf("scan daily shop row: %w", err)
 		}
+		flatRows = append(flatRows, row)
 	}
-	return groupDailyShopIngredients(flatRows), nil
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate daily shop rows: %w", err)
+	}
+
+	return groupDailyShopIngredients(flatRows)
 }
 
 // GetDailyShopByCaregiver fetches daily shop ingredients for children engaged by a caregiver.
-func (r *ChildNutritionRepository) GetDailyShopByCaregiver(ctx context.Context, caregiverProfileID uuid.UUID, targetDate time.Time) ([]child_nutri.DailyShopIngredient, error) {
+func (r *ChildNutritionRepository) GetDailyShopByCaregiver(ctx context.Context, caregiverProfileID uuid.UUID, targetDate time.Time) ([]child_nutri.DailyShopReport, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
 	query := `
-		SELECT 
-			c.full_name, 
-			mi.recipe_id, 
-			mi.slot, 
-			mi.unit, 
+		SELECT
+			cnr.id AS report_id,
+			c.full_name,
+			mi.recipe_id,
+			mi.slot,
+			mi.unit,
 			mi.priority,
 			i.name AS ingredient_name
 		FROM children c
@@ -642,7 +1106,7 @@ func (r *ChildNutritionRepository) GetDailyShopByCaregiver(ctx context.Context, 
 			AND ce.deleted_at IS NULL
 			AND cnr.report_date = $2
 			AND c.deleted_at IS NULL
-		ORDER BY c.full_name, mi.recipe_id, mi.slot, mi.priority ASC
+		ORDER BY cnr.id, c.full_name, mi.recipe_id, mi.slot, mi.priority ASC
 	`
 	rows, err := r.pool.Query(ctx, query, caregiverProfileID, targetDate)
 	if err != nil {
@@ -650,14 +1114,19 @@ func (r *ChildNutritionRepository) GetDailyShopByCaregiver(ctx context.Context, 
 	}
 	defer rows.Close()
 
-	var flatRows []FlatIngredientRow
+	flatRows := make([]FlatIngredientRow, 0)
 	for rows.Next() {
 		var row FlatIngredientRow
-		if err := rows.Scan(&row.ChildName, &row.RecipeID, &row.Slot, &row.Unit, &row.Priority, &row.IngredientName); err == nil {
-			flatRows = append(flatRows, row)
+		if err := rows.Scan(&row.ReportID, &row.ChildName, &row.RecipeID, &row.Slot, &row.Unit, &row.Priority, &row.IngredientName); err != nil {
+			return nil, fmt.Errorf("scan daily shop row: %w", err)
 		}
+		flatRows = append(flatRows, row)
 	}
-	return groupDailyShopIngredients(flatRows), nil
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate daily shop rows: %w", err)
+	}
+
+	return groupDailyShopIngredients(flatRows)
 }
 
 // GetRecipeMealTime gets the meal time of a given recipe.
@@ -673,33 +1142,10 @@ func (r *ChildNutritionRepository) GetRecipeMealTime(ctx context.Context, recipe
 	return mealTime, err
 }
 
-// ReuseRecipeTx replaces a recipe in a target CNR for a specific meal time with a source recipe atomically.
-func (r *ChildNutritionRepository) ReuseRecipeTx(ctx context.Context, targetCNR_ID uuid.UUID, sourceRecipeID uuid.UUID, targetMealTime string) error {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+// ReuseRecipeTx creates a report-specific recipe snapshot and replaces the target meal slot atomically.
+func (r *ChildNutritionRepository) ReuseRecipeTx(ctx context.Context, targetReportID uuid.UUID, sourceRecipeID uuid.UUID, expectedChildID uuid.UUID, targetDate time.Time, targetMealTime string) error {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-
-	const getOldRecipeQuery = `
-		SELECT r.id 
-		FROM recipes r
-		JOIN child_nutrition_recipes cnr ON cnr.recipe_id = r.id
-		WHERE cnr.child_nutrition_report_id = $1 AND r.meal_time = $2`
-
-	const deleteJunctionQuery = `
-		DELETE FROM child_nutrition_recipes 
-		WHERE child_nutrition_report_id = $1 AND recipe_id = $2`
-
-	const deleteOrphanRecipeQuery = `
-		DELETE FROM recipes 
-		WHERE id = $1
-			AND NOT EXISTS (
-				SELECT 1 
-				FROM child_nutrition_recipes 
-				WHERE recipe_id = $1
-			)`
-
-	const insertJunctionQuery = `
-		INSERT INTO child_nutrition_recipes (child_nutrition_report_id, recipe_id, portions_consumed)
-		VALUES ($1, $2, 0)`
 
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -707,27 +1153,179 @@ func (r *ChildNutritionRepository) ReuseRecipeTx(ctx context.Context, targetCNR_
 	}
 	defer tx.Rollback(ctx)
 
-	// Step 1: Find the old recipe in the target slot with the same meal_time
-	var oldRecipeIDInSlot uuid.UUID
-	err = tx.QueryRow(ctx, getOldRecipeQuery, targetCNR_ID, targetMealTime).Scan(&oldRecipeIDInSlot)
+	const getTargetReportQuery = `
+		SELECT child_id, report_date
+		FROM child_nutrition_reports
+		WHERE id = $1
+		FOR UPDATE
+	`
 
-	if err == nil && oldRecipeIDInSlot != uuid.Nil {
-		// Remove relation from target junction since it will be replaced
-		if _, err = tx.Exec(ctx, deleteJunctionQuery, targetCNR_ID, oldRecipeIDInSlot); err != nil {
-			return err
-		}
+	var childID uuid.UUID
+	var reportDate time.Time
+	err = tx.QueryRow(ctx, getTargetReportQuery, targetReportID).Scan(&childID, &reportDate)
+	if err != nil {
+		return err
+	}
+	if childID != expectedChildID {
+		return fmt.Errorf("%w: target report child mismatch", ErrForbidden)
+	}
 
-		// Delete the old recipe if it is now an orphan (not used in any CNR)
-		if _, err = tx.Exec(ctx, deleteOrphanRecipeQuery, oldRecipeIDInSlot); err != nil {
-			return err
-		}
-	} else if err != pgx.ErrNoRows {
+	const getSourceRecipeQuery = `
+		SELECT r.meal_time, MAX(source_report.report_date)
+		FROM recipes r
+		JOIN child_nutrition_recipes source_link ON source_link.recipe_id = r.id
+		JOIN child_nutrition_reports source_report ON source_report.id = source_link.child_nutrition_report_id
+		WHERE r.id = $1 AND source_report.child_id = $2
+		GROUP BY r.id, r.meal_time
+	`
+
+	var sourceMealTime string
+	var sourceReportDate time.Time
+	err = tx.QueryRow(ctx, getSourceRecipeQuery, sourceRecipeID, childID).Scan(&sourceMealTime, &sourceReportDate)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("source recipe not found for child")
+	}
+	if err != nil {
+		return err
+	}
+	if !sourceReportDate.Before(reportDate) || !sourceReportDate.Before(targetDate) {
+		return fmt.Errorf("source recipe must be from an earlier report")
+	}
+	if sourceMealTime != targetMealTime {
+		return fmt.Errorf("source recipe meal_time mismatch")
+	}
+
+	const countTargetRecipesQuery = `
+		SELECT COUNT(*)
+		FROM child_nutrition_recipes cnr
+		JOIN recipes r ON r.id = cnr.recipe_id
+		WHERE cnr.child_nutrition_report_id = $1
+			AND r.meal_time = $2
+	`
+	var targetRecipeCount int
+	err = tx.QueryRow(ctx, countTargetRecipesQuery, targetReportID, targetMealTime).Scan(&targetRecipeCount)
+	if err != nil {
+		return err
+	}
+	if targetRecipeCount != 1 {
+		return fmt.Errorf("target report meal_time invariant violated: expected exactly one recipe, found %d", targetRecipeCount)
+	}
+
+	const getOldRecipeQuery = `
+		SELECT r.id
+		FROM child_nutrition_recipes cnr
+		JOIN recipes r ON r.id = cnr.recipe_id
+		WHERE cnr.child_nutrition_report_id = $1
+			AND r.meal_time = $2
+		FOR UPDATE OF cnr, r
+	`
+	var oldRecipeID uuid.UUID
+	err = tx.QueryRow(ctx, getOldRecipeQuery, targetReportID, targetMealTime).Scan(&oldRecipeID)
+	if err != nil {
 		return err
 	}
 
-	// Step 2: Link sourceRecipeID to target CNR
-	if _, err = tx.Exec(ctx, insertJunctionQuery, targetCNR_ID, sourceRecipeID); err != nil {
+	const cloneRecipeQuery = `
+		INSERT INTO recipes (
+			name, meal_time, meal_texture, calories, protein, carbohydrate, fat,
+			description, image_url, cooking_time, is_bookmarked
+		)
+		SELECT name, meal_time, meal_texture, calories, protein, carbohydrate, fat,
+			description, image_url, cooking_time, FALSE
+		FROM recipes
+		WHERE id = $1
+		RETURNING id
+	`
+	var snapshotRecipeID uuid.UUID
+	err = tx.QueryRow(ctx, cloneRecipeQuery, sourceRecipeID).Scan(&snapshotRecipeID)
+	if err != nil {
 		return err
+	}
+
+	const cloneMainIngredientsQuery = `
+		INSERT INTO main_ingredients (
+			recipe_id, ingredient_id, unit, priority, slot, gram_mentah, gram_matang
+		)
+		SELECT $1, ingredient_id, unit, priority, slot, gram_mentah, gram_matang
+		FROM main_ingredients
+		WHERE recipe_id = $2
+	`
+	if _, err = tx.Exec(ctx, cloneMainIngredientsQuery, snapshotRecipeID, sourceRecipeID); err != nil {
+		return err
+	}
+
+	const cloneCookingStepsQuery = `
+		INSERT INTO cooking_steps (recipe_id, step_number, instruction, image_url)
+		SELECT $1, step_number, instruction, image_url
+		FROM cooking_steps
+		WHERE recipe_id = $2
+	`
+	if _, err = tx.Exec(ctx, cloneCookingStepsQuery, snapshotRecipeID, sourceRecipeID); err != nil {
+		return err
+	}
+
+	const cloneRecipeSpicesQuery = `
+		INSERT INTO recipe_spices (recipe_id, name, unit)
+		SELECT $1, name, unit
+		FROM recipe_spices
+		WHERE recipe_id = $2
+	`
+	if _, err = tx.Exec(ctx, cloneRecipeSpicesQuery, snapshotRecipeID, sourceRecipeID); err != nil {
+		return err
+	}
+
+	const deleteTargetRecipeLinkQuery = `
+		DELETE FROM child_nutrition_recipes
+		WHERE child_nutrition_report_id = $1 AND recipe_id = $2
+	`
+	if _, err = tx.Exec(ctx, deleteTargetRecipeLinkQuery, targetReportID, oldRecipeID); err != nil {
+		return err
+	}
+
+	const insertSnapshotRecipeLinkQuery = `
+		INSERT INTO child_nutrition_recipes (
+			child_nutrition_report_id, recipe_id, portions_consumed
+		)
+		VALUES ($1, $2, 0)
+	`
+	if _, err = tx.Exec(ctx, insertSnapshotRecipeLinkQuery, targetReportID, snapshotRecipeID); err != nil {
+		return err
+	}
+
+	const deleteOrphanRecipeQuery = `
+		DELETE FROM recipes
+		WHERE id = $1
+			AND NOT EXISTS (
+				SELECT 1
+				FROM child_nutrition_recipes
+				WHERE recipe_id = $1
+			)
+	`
+	if _, err = tx.Exec(ctx, deleteOrphanRecipeQuery, oldRecipeID); err != nil {
+		return err
+	}
+
+	const recalculateTargetReportQuery = `
+		WITH recipe_totals AS (
+			SELECT
+				SUM(r.calories * cnr.portions_consumed) AS calories,
+				SUM(r.protein * cnr.portions_consumed) AS protein,
+				SUM(r.fat * cnr.portions_consumed) AS fat,
+				SUM(r.carbohydrate * cnr.portions_consumed) AS carbohydrate
+			FROM child_nutrition_recipes cnr
+			JOIN recipes r ON r.id = cnr.recipe_id
+			WHERE cnr.child_nutrition_report_id = $1
+		)
+		UPDATE child_nutrition_reports AS report
+		SET calories = recipe_totals.calories,
+			protein = recipe_totals.protein,
+			fat = recipe_totals.fat,
+			carbohydrate = recipe_totals.carbohydrate
+		FROM recipe_totals
+		WHERE report.id = $1
+	`
+	if _, err = tx.Exec(ctx, recalculateTargetReportQuery, targetReportID); err != nil {
+		return fmt.Errorf("failed to recalculate target report totals: %w", err)
 	}
 
 	return tx.Commit(ctx)
@@ -786,6 +1384,7 @@ func aggregateShoppingList(items []child_nutri.ShoppingListItem) []child_nutri.S
 
 // FlatIngredientRow is used internally to scan join results before grouping.
 type FlatIngredientRow struct {
+	ReportID       uuid.UUID
 	ChildName      string
 	RecipeID       uuid.UUID
 	Slot           string
@@ -794,48 +1393,65 @@ type FlatIngredientRow struct {
 	IngredientName string
 }
 
-// groupDailyShopIngredients takes flat rows (pre-sorted by priority ASC) and groups them by (RecipeID, Slot).
-func groupDailyShopIngredients(rows []FlatIngredientRow) []child_nutri.DailyShopIngredient {
-	// key: "recipeID_slot"
-	type key struct {
+// groupDailyShopIngredients groups flat rows by report, then by recipe and slot.
+func groupDailyShopIngredients(rows []FlatIngredientRow) ([]child_nutri.DailyShopReport, error) {
+	type ingredientKey struct {
+		reportID uuid.UUID
 		recipeID uuid.UUID
 		slot     string
 	}
+	type ingredientLocation struct {
+		reportIndex     int
+		ingredientIndex int
+	}
 
-	mainMap := make(map[key]*child_nutri.DailyShopIngredient)
-	var orderedKeys []key
+	reports := make([]child_nutri.DailyShopReport, 0)
+	reportIndexes := make(map[uuid.UUID]int)
+	ingredients := make(map[ingredientKey]ingredientLocation)
 
 	for _, row := range rows {
-		k := key{recipeID: row.RecipeID, slot: row.Slot}
-
-		if row.Priority == 1 {
-			// Main ingredient — guaranteed to appear first due to ASC priority sorting
-			if _, exists := mainMap[k]; !exists {
-				orderedKeys = append(orderedKeys, k)
-				mainMap[k] = &child_nutri.DailyShopIngredient{
-					Name:        row.IngredientName,
-					Unit:        row.Unit,
-					Priority:    row.Priority,
-					Slot:        row.Slot,
-					RecipeID:    row.RecipeID,
-					ChildName:   row.ChildName,
-					Substitutes: []child_nutri.DailyShopSubstitute{},
-				}
-			}
-		} else if main, exists := mainMap[k]; exists {
-			// Substitute ingredient — its main ingredient parent is guaranteed to exist in the map
-			main.Substitutes = append(main.Substitutes, child_nutri.DailyShopSubstitute{
-				Name:     row.IngredientName,
-				Unit:     row.Unit,
-				Priority: row.Priority,
+		reportIndex, exists := reportIndexes[row.ReportID]
+		if !exists {
+			reportIndex = len(reports)
+			reportIndexes[row.ReportID] = reportIndex
+			reports = append(reports, child_nutri.DailyShopReport{
+				ReportID:     row.ReportID,
+				ChildName:    row.ChildName,
+				ShoppingList: make([]child_nutri.DailyShopIngredient, 0),
 			})
 		}
+
+		key := ingredientKey{reportID: row.ReportID, recipeID: row.RecipeID, slot: row.Slot}
+		if row.Priority == 1 {
+			if _, exists := ingredients[key]; exists {
+				return nil, fmt.Errorf("daily shop invariant violated: duplicate priority 1 for report %s, recipe %s, slot %q", row.ReportID, row.RecipeID, row.Slot)
+			}
+
+			shoppingList := &reports[reportIndex].ShoppingList
+			ingredientIndex := len(*shoppingList)
+			*shoppingList = append(*shoppingList, child_nutri.DailyShopIngredient{
+				Name:        row.IngredientName,
+				Unit:        row.Unit,
+				Priority:    row.Priority,
+				Slot:        row.Slot,
+				RecipeID:    row.RecipeID,
+				Substitutes: make([]child_nutri.DailyShopSubstitute, 0),
+			})
+			ingredients[key] = ingredientLocation{reportIndex: reportIndex, ingredientIndex: ingredientIndex}
+			continue
+		}
+
+		location, exists := ingredients[key]
+		if !exists {
+			return nil, fmt.Errorf("daily shop invariant violated: missing priority 1 for report %s, recipe %s, slot %q", row.ReportID, row.RecipeID, row.Slot)
+		}
+		ingredient := &reports[location.reportIndex].ShoppingList[location.ingredientIndex]
+		ingredient.Substitutes = append(ingredient.Substitutes, child_nutri.DailyShopSubstitute{
+			Name:     row.IngredientName,
+			Unit:     row.Unit,
+			Priority: row.Priority,
+		})
 	}
 
-	// Pre-allocate the result slice with a known capacity to optimize memory allocation
-	result := make([]child_nutri.DailyShopIngredient, 0, len(orderedKeys))
-	for _, k := range orderedKeys {
-		result = append(result, *mainMap[k])
-	}
-	return result // The result is guaranteed to be non-nil due to make(), no need to check length
+	return reports, nil
 }

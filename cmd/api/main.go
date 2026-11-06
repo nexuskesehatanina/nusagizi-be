@@ -2,7 +2,15 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+	_ "time/tzdata"
+
 	"nusagizi_be/internal/auth"
 	"nusagizi_be/internal/auth/auth0client"
 	"nusagizi_be/internal/config"
@@ -10,7 +18,9 @@ import (
 	"nusagizi_be/internal/handlers"
 	"nusagizi_be/internal/infrastructure/storage/r2"
 	"nusagizi_be/internal/middleware"
+	"nusagizi_be/internal/pusher"
 	"nusagizi_be/internal/repository"
+	"nusagizi_be/internal/scheduler"
 	"nusagizi_be/internal/services"
 
 	"github.com/gin-gonic/gin"
@@ -77,39 +87,50 @@ func main() {
 	photosContactsRepo := repository.NewPhotosContactsRepository(pool)
 	notificationRepo := repository.NewNotificationRepository(pool)
 	checkinRepo := repository.NewCheckinRepository(pool)
+	alarmRepo := repository.NewAlarmRepository(pool)
 
 	// Services
 	emailOTPSvc := services.NewEmailOTPService(idTokenVerifier, managementClient)
 	imageSvc := services.NewImageService(r2Client, motherRepo, childRepo, caregiverRepo, photosContactsRepo)
 	userSvc := services.NewUserService(userRepo, motherRepo, caregiverRepo, cfg.R2PublicURL)
-	childSvc := services.NewChildService(childRepo, motherRepo, caregiverRepo, cfg.R2PublicURL)
 	childDevSvc := services.NewChildDevelopmentService(childDevRepo, childRepo, motherRepo, cfg.R2PublicURL)
-	menuSvc := services.NewMenuService(cfg, menuRepo, motherRepo, childRepo, childNutriRepo)
-	childNutriSvc := services.NewChildNutritionService(childNutriRepo, childRepo, motherRepo, caregiverRepo, cfg.R2PublicURL)
+	pusherClient := pusher.NewClient(cfg.OneSignalAppID, cfg.OneSignalAPIKey)
+	notificationSvc := services.NewNotificationService(notificationRepo, motherRepo, pusherClient)
+	menuSvc := services.NewMenuService(cfg, menuRepo, motherRepo, childRepo, childNutriRepo, medicalRepo, notificationSvc)
+	childNutriSvc := services.NewChildNutritionService(cfg, childNutriRepo, childRepo, motherRepo, caregiverRepo, medicalRepo, cfg.R2PublicURL)
 	childGrowthSvc := services.NewChildGrowthService(childGrowthRepo, childRepo, motherRepo)
 	caregiverSvc := services.NewCaregiverService(caregiverRepo, motherRepo)
 	dashboardSvc := services.NewDashboardService(dashboardRepo, motherRepo, cfg.R2PublicURL)
-	medicalSvc := services.NewMedicalService(medicalRepo, motherRepo, childRepo)
+	medicalSvc := services.NewMedicalService(medicalRepo, motherRepo, childRepo, menuSvc)
 	photosContactsSvc := services.NewPhotosContactsService(photosContactsRepo, motherRepo, childRepo, caregiverRepo, cfg.R2PublicURL)
-	notificationSvc := services.NewNotificationService(notificationRepo)
 	checkinSvc := services.NewCheckinService(checkinRepo, caregiverRepo)
+	alarmSvc := services.NewAlarmService(alarmRepo, motherRepo)
+	childSvc := services.NewChildService(childRepo, motherRepo, caregiverRepo, cfg.R2PublicURL)
+
+	// Scheduler (depends purely on services)
+	cronScheduler, err := scheduler.New(menuSvc, notificationSvc)
+	if err != nil {
+		log.Fatal("Failed to create cron scheduler:", err)
+	}
+	cronScheduler.Start()
 
 	// Handlers
 	emailOTPHandler := handlers.NewConfirmEmailHandler(emailOTPSvc)
 	onboardHandler := handlers.NewOnboardingHandler(userRepo, cfg)
 	imageHandler := handlers.NewImageHandler(imageSvc)
 	userHandler := handlers.NewUserHandler(userSvc)
-	childHandler := handlers.NewChildHandler(childSvc)
+	childHandler := handlers.NewChildHandler(childSvc, menuSvc)
 	childDevHandler := handlers.NewChildDevelopmentHandler(childDevSvc)
-	menuHandler := handlers.NewMenuHandler(menuSvc)
-	childNutriHandler := handlers.NewChildNutritionHandler(childNutriSvc)
+	menuHandler := handlers.NewMenuHandler(menuSvc, notificationSvc)
+	childNutriHandler := handlers.NewChildNutritionHandler(childNutriSvc, menuSvc, notificationSvc)
 	childGrowthHandler := handlers.NewChildGrowthHandler(childGrowthSvc)
 	caregiverHandler := handlers.NewCaregiverHandler(caregiverSvc)
 	dashboardHandler := handlers.NewDashboardHandler(dashboardSvc)
 	medicalHandler := handlers.NewMedicalHandler(medicalSvc)
-	photosContactsHandler := handlers.NewPhotosContactsHandler(photosContactsSvc)
+	photosContactsHandler := handlers.NewPhotosContactsHandler(photosContactsSvc, notificationSvc)
 	notificationHandler := handlers.NewNotificationHandler(notificationSvc)
 	checkinHandler := handlers.NewCheckinHandler(checkinSvc)
+	alarmHandler := handlers.NewAlarmHandler(alarmSvc)
 
 	// 6. Setup Gin
 	var router *gin.Engine = gin.Default()
@@ -133,15 +154,19 @@ func main() {
 		protected.POST("/onboarding", onboardHandler.Handle)
 
 		// Modul 1: Auth & User Profile
-		protected.GET("/users", userHandler.GetUserProfile)
-		protected.PATCH("/users", userHandler.UpdateUserProfile)
-		protected.DELETE("/users", userHandler.DeleteUserProfile)
+		protected.GET("/user", userHandler.GetUserProfile)
+		protected.PATCH("/user", userHandler.UpdateUserProfile)
+		protected.DELETE("/user", userHandler.DeleteUserProfile)
 
 		protected.POST("/mother-profiles", userHandler.CreateMotherProfile)
 		protected.GET("/mother-profiles", userHandler.GetMotherProfile)
 
 		protected.POST("/caregiver-profiles", userHandler.CreateCaregiverProfile)
 		protected.GET("/caregiver-profiles", userHandler.GetCaregiverProfile)
+
+		// Modul: Meal Alarm
+		protected.GET("/profile/alarms", alarmHandler.GetAlarms)
+		protected.PATCH("/profile/alarms/:meal_time", alarmHandler.ToggleAlarm)
 
 		// Modul 1.5: Upload Photo (R2)
 		protected.POST("/images/presign-upload", imageHandler.PresignUpload)
@@ -191,7 +216,7 @@ func main() {
 		protected.GET("/children/:child_id/nutrition-reports", childNutriHandler.GetNutritionReportsByMonth)
 		protected.GET("/menu/daily-shop", childNutriHandler.GetDailyShopIngredients)
 		protected.GET("/children/:child_id/nutrition-reports/today/shopping", childNutriHandler.GetTodayMenuShopping)
-		protected.POST("/menu/generate", menuHandler.GenerateMenu)
+		protected.POST("/menu/generate/from-child", menuHandler.GenerateFromChild)
 
 		// Modul 6: Photos & Contacts
 		protected.GET("/mother-profiles/contacts", photosContactsHandler.GetContacts)
@@ -226,5 +251,45 @@ func main() {
 		protected.GET("/notifications/latest", notificationHandler.GetLatestNotification)
 	}
 
-	router.Run(":" + cfg.Port)
+	// 9. HTTP Server & Graceful Shutdown
+	srv := &http.Server{
+		Addr:         ":" + cfg.Port,
+		Handler:      router,
+		ReadTimeout:  15 * time.Second,
+		WriteTimeout: 15 * time.Second,
+		IdleTimeout:  60 * time.Second,
+	}
+
+	serverError := make(chan error, 1)
+	go func() {
+		log.Printf("NusaGizi API server listening on port %s", cfg.Port)
+		if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+			serverError <- err
+		}
+	}()
+
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
+
+	select {
+	case err := <-serverError:
+		log.Printf("Server error: %v", err)
+	case sig := <-stop:
+		log.Printf("Received shutdown signal: %v", sig)
+	}
+
+	log.Println("Shutting down server gracefully...")
+
+	// Stop scheduler first so no new cron jobs run during shutdown
+	cronScheduler.Stop()
+
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer shutdownCancel()
+
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		log.Printf("Server forced to shutdown: %v", err)
+		return
+	}
+
+	log.Println("Server exited properly")
 }

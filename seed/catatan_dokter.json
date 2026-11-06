@@ -1,0 +1,32 @@
+{
+    "CH002": {
+        "nama_dokter": "Dr. Siti Nurhaliza, Sp.A",
+        "nomor_str": "9876543210",
+        "durasi": {
+            "mulai": "2026-10-01",
+            "selesai": "2026-12-31"
+        },
+        "target_harian": {
+            "energi_kkal": 1500,
+            "karbo_g": 224,
+            "protein_g": 30,
+            "lemak_g": 54
+        },
+        "tekstur": "sesuai_umur",
+        "bahan_prioritas": [],
+        "cara_masak_prioritas": [],
+        "pantangan_bahan": [],
+        "bumbu_dihindari": [],
+        "cara_masak_dihindari": [],
+        "batas_gula": {
+            "mode": "sesuai_usia"
+        },
+        "batas_garam": {
+            "mode": "sesuai_usia"
+        },
+        "tujuan": "kejar_tumbuh",
+        "jadwal_evaluasi": null,
+        "target_evaluasi": "Kejar tumbuh (catch-up growth). Berikan makan porsi kecil tapi sering. Maksimal 30 menit per sesi makan.",
+        "_catatan_migrasi": "Dari resep_dokter lama tingkat B: 150 kkal/kg dan protein 3 g/kg x 10 kg; karbo & lemak dari sisa energi (65%/35%) seperti rumus lama. Batas natrium 500 mg lama tidak dipindah: garam mengikuti AKG sesuai usia."
+    }
+}
