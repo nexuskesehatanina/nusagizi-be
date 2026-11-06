@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"nusagizi_be/internal/models"
 	"nusagizi_be/internal/models/medical"
+	"nusagizi_be/internal/uuidutil"
 	"strings"
 	"time"
 
@@ -675,7 +676,7 @@ func (r *ChildRepository) FetchAllergies(ctx context.Context, childIDs []uuid.UU
 		FROM child_allergy_profiles 
 		WHERE child_id = ANY($1)`
 
-	rows, err := r.pool.Query(ctx, query, toUUIDStrings(childIDs))
+	rows, err := r.pool.Query(ctx, query, uuidutil.ToStrings(childIDs))
 	if err != nil {
 		return nil, fmt.Errorf("failed to query allergies: %w", err)
 	}
@@ -712,7 +713,7 @@ func (r *ChildRepository) FetchGrowthHistory(ctx context.Context, childIDs []uui
 		) ranked
 		WHERE rn <= 4
 		ORDER BY child_id, rn`
-	rows, err := r.pool.Query(ctx, query, toUUIDStrings(childIDs))
+	rows, err := r.pool.Query(ctx, query, uuidutil.ToStrings(childIDs))
 	if err != nil {
 		return nil, fmt.Errorf("failed to query growth history: %w", err)
 	}
@@ -748,7 +749,7 @@ func (r *ChildRepository) FetchActiveMedicalNotes(ctx context.Context, childIDs 
 			WHERE child_id = ANY($1) AND valid_until >= CURRENT_DATE
 		) ranked
 		WHERE rn = 1`
-	rows, err := r.pool.Query(ctx, query, toUUIDStrings(childIDs))
+	rows, err := r.pool.Query(ctx, query, uuidutil.ToStrings(childIDs))
 	if err != nil {
 		return nil, fmt.Errorf("failed to query medical notes: %w", err)
 	}
@@ -781,7 +782,7 @@ func (r *ChildRepository) FetchNutritionTargets(ctx context.Context, noteIDs []u
 		FROM daily_nutrition_targets 
 		WHERE medical_note_id = ANY($1)`
 
-	rows, err := r.pool.Query(ctx, query, toUUIDStrings(noteIDs))
+	rows, err := r.pool.Query(ctx, query, uuidutil.ToStrings(noteIDs))
 	if err != nil {
 		return nil, fmt.Errorf("failed to query nutrition targets: %w", err)
 	}
@@ -807,13 +808,4 @@ func (r *ChildRepository) FetchNutritionTargets(ctx context.Context, noteIDs []u
 		return nil, fmt.Errorf("error iterating nutrition target rows: %w", err)
 	}
 	return result, nil
-}
-
-// Helper function to convert []uuid.UUID to []string for pgx compatibility
-func toUUIDStrings(ids []uuid.UUID) []string {
-	strs := make([]string, len(ids))
-	for i, id := range ids {
-		strs[i] = id.String()
-	}
-	return strs
 }

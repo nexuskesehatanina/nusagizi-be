@@ -36,6 +36,10 @@ type Config struct {
 	R2SecretAccessKey string
 	R2Bucket          string
 	R2PublicURL       string
+
+	// OneSignal
+	OneSignalAppID  string
+	OneSignalAPIKey string
 }
 
 func Load() (*Config, error) {
@@ -69,6 +73,10 @@ func Load() (*Config, error) {
 		R2SecretAccessKey: os.Getenv("R2_SECRET_ACCESS_KEY"),
 		R2Bucket:          os.Getenv("R2_BUCKET"),
 		R2PublicURL:       os.Getenv("R2_PUBLIC_URL"),
+
+		// OneSignal
+		OneSignalAppID:  os.Getenv("ONESIGNAL_APP_ID"),
+		OneSignalAPIKey: os.Getenv("ONESIGNAL_REST_API_KEY"),
 	}
 
 	return config, nil

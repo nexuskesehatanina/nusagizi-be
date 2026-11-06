@@ -31,13 +31,17 @@ type ShoppingListItem struct {
 }
 
 type MenuShoppingResponse struct {
-	Menu         MenuResponse       `json:"menu"`
+	MenuStatus   *string            `json:"menu_status"`
+	Message      *string            `json:"message"`
+	Menu         *MenuResponse      `json:"menu"`
 	ShoppingList []ShoppingListItem `json:"shopping_list"`
 }
 
 type TodayNutritionReportResponse struct {
-	ID                 uuid.UUID          `json:"id"`
+	ID                 *uuid.UUID         `json:"id"`
 	ReportDate         string             `json:"report_date"`
+	MenuStatus         string             `json:"menu_status"`
+	Message            *string            `json:"message"`
 	CanRegenerate      bool               `json:"can_regenerate"`
 	Calories           float64            `json:"calories"`
 	TargetCalories     float64            `json:"target_calories"`
@@ -47,8 +51,8 @@ type TodayNutritionReportResponse struct {
 	TargetFat          float64            `json:"target_fat"`
 	Carbohydrate       float64            `json:"carbohydrate"`
 	TargetCarbohydrate float64            `json:"target_carbohydrate"`
-	Status             string             `json:"status"`
-	Menu               MenuResponse       `json:"menu"`
+	Status             *string            `json:"status"`
+	Menu               *MenuResponse      `json:"menu"`
 	ShoppingList       []ShoppingListItem `json:"shopping_list"`
 }
 
@@ -122,12 +126,22 @@ type DailyShopIngredient struct {
 	Priority    int                   `json:"priority"`
 	Slot        string                `json:"slot"`
 	RecipeID    uuid.UUID             `json:"recipe_id"`
-	ChildName   string                `json:"child_name"`
 	Substitutes []DailyShopSubstitute `json:"substitutes"`
 }
 
-type SwapPriorityRequest struct {
+type DailyShopReport struct {
+	ReportID     uuid.UUID             `json:"report_id"`
+	ChildName    string                `json:"child_name"`
+	ShoppingList []DailyShopIngredient `json:"shopping_list"`
+}
+
+type SwapPrioritySelection struct {
 	RecipeID uuid.UUID `json:"recipe_id"`
 	Slot     string    `json:"slot"`
 	Priority int       `json:"priority"`
+}
+
+type SwapPriorityRequest struct {
+	ReportID   uuid.UUID               `json:"report_id"`
+	Selections []SwapPrioritySelection `json:"selections"`
 }

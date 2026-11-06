@@ -1,0 +1,25 @@
+{
+    "error": "Semua anak perlu catatan dokter (z-score pertumbuhan di luar -2 s.d. +2 SD). Menu TIDAK dibuat.",
+    "pertumbuhan": {
+        "anak-001": {
+            "id": "anak-001",
+            "action": "need_catatan_dokter",
+            "status": {
+                "wfa": "underweight",
+                "wfh": "wasting"
+            },
+            "pesan": ["Status gizi di luar normal."]
+        },
+        "anak-002": {
+            "id": "anak-002",
+            "action": "need_catatan_dokter",
+            "status": {
+                "wfa": "underweight",
+                "wfh": "wasting"
+            },
+            "pesan": ["Status gizi di luar normal."]
+        }
+    },
+    "anak_perlu_catatan_dokter": ["anak-001", "anak-002"],
+    "anak_dirujuk": []
+}

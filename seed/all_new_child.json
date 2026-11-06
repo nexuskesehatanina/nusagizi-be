@@ -1,0 +1,27 @@
+[
+    {
+        "id": "CH001",
+        "sex": "boys",
+        "usia_bulan": 8,
+        "berat_kg": 8.4,
+        "panjang_cm": 70.5,
+        "preferensi_harga": "seimbang",
+        "alergi": ["SOY"]
+    },
+    {
+        "id": "CH002",
+        "sex": "girls",
+        "usia_bulan": 36,
+        "berat_kg": 10.0,
+        "panjang_cm": 88.0,
+        "preferensi_harga": "seimbang",
+        "alergi": [],
+        "lingkar_kepala_cm": 47.0,
+        "riwayat_berat": [
+            [33, 10.2],
+            [34, 10.0],
+            [35, 9.8],
+            [36, 10.0]
+        ]
+    }
+]

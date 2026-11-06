@@ -1,0 +1,32 @@
+{
+    "error": "Rujuk anak-001, anak-002 ke dokter. Menu TIDAK dibuat.",
+    "pertumbuhan": {
+        "anak-001": {
+            "id": "anak-001",
+            "action": "refer_urgent",
+            "status": {
+                "wfh": "severe_wasting"
+            },
+            "pesan": ["Rujuk segera ke fasilitas kesehatan."]
+        },
+        "anak-002": {
+            "id": "anak-002",
+            "action": "refer_urgent",
+            "status": {
+                "wfh": "severe_wasting"
+            },
+            "pesan": ["Rujuk segera ke fasilitas kesehatan."]
+        }
+    },
+    "anak_perlu_catatan_dokter": [],
+    "anak_dirujuk": [
+        {
+            "id": "anak-001",
+            "pesan": ["Rujuk segera ke fasilitas kesehatan."]
+        },
+        {
+            "id": "anak-002",
+            "pesan": ["Rujuk segera ke fasilitas kesehatan."]
+        }
+    ]
+}
