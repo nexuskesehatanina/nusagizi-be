@@ -220,7 +220,7 @@ func main() {
 
 		// Modul 6: Photos & Contacts
 		protected.GET("/mother-profiles/contacts", photosContactsHandler.GetContacts)
-		protected.POST("/contacts", photosContactsHandler.AddContact)
+		protected.POST("/mother-profiles/contacts", photosContactsHandler.AddContact)
 		protected.DELETE("/contacts/:contact_id", photosContactsHandler.DeleteContact)
 		protected.GET("/mother-profiles/child-photos", photosContactsHandler.GetMotherChildPhotos)
 		protected.GET("/contacts/:contact_id/child-photos", photosContactsHandler.GetContactChildPhotos)

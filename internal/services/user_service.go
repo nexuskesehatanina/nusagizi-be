@@ -47,7 +47,8 @@ func (s *UserService) SoftDeleteUser(ctx context.Context, userID string) error {
 
 // CreateMotherProfile creates a mother profile for the user (Endpoint: 4)
 func (s *UserService) CreateMotherProfile(ctx context.Context, userID string) (uuid.UUID, error) {
-	return s.motherRepo.Create(ctx, userID)
+	profileID, _, err := s.motherRepo.Create(ctx, userID)
+	return profileID, err
 }
 
 // CreateCaregiverProfile creates a caregiver profile for the user (Endpoint: 5)
@@ -69,7 +70,13 @@ func (s *UserService) GetMotherProfile(ctx context.Context, userID string) (*mod
 		return nil, err
 	}
 
-	// 3. Assemble response
+	// 3. Fetch friend_code
+	friendCode, err := s.motherRepo.GetFriendCodeByUserID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	// 4. Assemble response
 	return &models.MotherProfileResponse{
 		ID:          actualMotherID.String(),
 		UserID:      userProfile.ID,
@@ -77,6 +84,7 @@ func (s *UserService) GetMotherProfile(ctx context.Context, userID string) (*mod
 		Email:       userProfile.Email,
 		PhoneNumber: userProfile.PhoneNumber,
 		PhotoURL:    utils.ResolvePublicPhotoURL(s.r2PublicURL, userProfile.PhotoURL),
+		FriendCode:  friendCode,
 	}, nil
 }
 

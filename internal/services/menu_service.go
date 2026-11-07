@@ -258,7 +258,7 @@ func (s *MenuService) GenerateFromChild(ctx context.Context, userID string, star
 
 // GenerateFromMedical (POST /menu/generate/from-medical) generates a 7-day menu for all children of the mother
 func (s *MenuService) GenerateFromMedical(ctx context.Context, userID string) error {
-	startDate := time.Now().UTC().Truncate(24 * time.Hour)
+	startDate := utils.TodayWIB()
 
 	motherProfileID, err := s.motherRepo.GetByUserID(ctx, userID)
 	if err != nil {
@@ -741,7 +741,7 @@ func (s *MenuService) saveMenuResponse(
 
 // RunDailyMenuCron processes profiles whose menu is absent or at least seven days old.
 func (s *MenuService) RunDailyMenuCron(ctx context.Context) error {
-	today := time.Now().UTC().Truncate(24 * time.Hour)
+	today := utils.TodayWIB()
 	profiles, err := s.motherRepo.GetAllForMenuCron(ctx)
 	if err != nil {
 		return fmt.Errorf("get profiles for menu cron: %w", err)

@@ -7,10 +7,11 @@ import (
 )
 
 type MotherProfile struct {
-	ID        uuid.UUID `json:"mother_profile_id" db:"mother_profile_id"`
-	UserID    uuid.UUID `json:"user_id" db:"user_id"`
-	CreatedAt time.Time `json:"created_at" db:"created_at"`
-	UpdatedAt time.Time `json:"updated_at" db:"updated_at"`
+	ID         uuid.UUID `json:"mother_profile_id" db:"mother_profile_id"`
+	UserID     uuid.UUID `json:"user_id" db:"user_id"`
+	FriendCode *string   `json:"friend_code" db:"friend_code"`
+	CreatedAt  time.Time `json:"created_at" db:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at" db:"updated_at"`
 }
 
 type Contact struct {

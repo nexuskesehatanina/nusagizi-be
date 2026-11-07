@@ -2,7 +2,9 @@ package services
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strings"
 
 	"nusagizi_be/internal/models/photos_contacts"
 	"nusagizi_be/internal/repository"
@@ -52,14 +54,30 @@ func (s *PhotosContactsService) GetContacts(ctx context.Context, userID string) 
 }
 
 // AddContact (endpoint: 49)
-func (s *PhotosContactsService) AddContact(ctx context.Context, userID string, relatedMotherProfileID uuid.UUID) (uuid.UUID, error) {
+func (s *PhotosContactsService) AddContact(ctx context.Context, userID string, friendCode string) (uuid.UUID, error) {
+	friendCode = strings.ToUpper(strings.TrimSpace(friendCode))
+
+	// 1. Resolve friend_code → related mother_profile UUID
+	relatedMotherProfileID, err := s.motherRepo.GetByFriendCode(ctx, friendCode)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return uuid.Nil, repository.ErrNotFound
+		}
+		return uuid.Nil, err
+	}
+
+	// 2. Get requester's mother_profile_id
 	motherProfileID, err := s.motherRepo.GetByUserID(ctx, userID)
 	if err != nil {
 		return uuid.Nil, err
 	}
+
+	// 3. Self-add check
 	if motherProfileID == relatedMotherProfileID {
-		return uuid.Nil, fmt.Errorf("cannot add yourself as contact")
+		return uuid.Nil, fmt.Errorf("cannot add yourself as a contact")
 	}
+
+	// 4. Insert mutual contact (reuse existing repo method)
 	return s.repo.CreateContact(ctx, motherProfileID, relatedMotherProfileID)
 }
 

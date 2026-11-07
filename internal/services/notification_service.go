@@ -11,6 +11,7 @@ import (
 	"nusagizi_be/internal/models/notification"
 	"nusagizi_be/internal/pusher"
 	"nusagizi_be/internal/repository"
+	"nusagizi_be/internal/utils"
 
 	"github.com/google/uuid"
 )
@@ -48,12 +49,8 @@ func (s *NotificationService) GetLatestNotification(ctx context.Context, userID 
 // RemindNoPhoto sends a push notification and records an in-app notification for each child without a photo today
 // to both mothers and linked active caregivers.
 func (s *NotificationService) RemindNoPhoto(ctx context.Context) error {
-	wib, err := time.LoadLocation("Asia/Jakarta")
-	if err != nil {
-		wib = time.FixedZone("WIB", 7*3600)
-	}
-	nowWIB := time.Now().In(wib)
-	startOfDayWIB := time.Date(nowWIB.Year(), nowWIB.Month(), nowWIB.Day(), 0, 0, 0, 0, wib)
+	nowWIB := utils.NowWIB()
+	startOfDayWIB := utils.StartOfDayWIB(nowWIB)
 	endOfDayWIB := startOfDayWIB.AddDate(0, 0, 1)
 
 	title := "📸 Foto Makan Belum Ada!"
@@ -129,13 +126,7 @@ func (s *NotificationService) RemindNoPhoto(ctx context.Context) error {
 
 // RemindNoGrowth sends a push notification and records an in-app notification for each child without growth measurement this month.
 func (s *NotificationService) RemindNoGrowth(ctx context.Context) error {
-	wib, err := time.LoadLocation("Asia/Jakarta")
-	if err != nil {
-		wib = time.FixedZone("WIB", 7*3600)
-	}
-	nowWIB := time.Now().In(wib)
-	startOfMonthWIB := time.Date(nowWIB.Year(), nowWIB.Month(), 1, 0, 0, 0, 0, wib)
-	endOfMonthWIB := startOfMonthWIB.AddDate(0, 1, 0)
+	startOfMonthWIB, endOfMonthWIB := utils.CurrentMonthWIB()
 
 	candidates, err := s.repo.ParentsWithoutGrowthThisMonth(ctx, startOfMonthWIB, endOfMonthWIB)
 	if err != nil || len(candidates) == 0 {
@@ -175,12 +166,7 @@ func (s *NotificationService) RemindNoGrowth(ctx context.Context) error {
 
 // RemindNoKPSP sends a push notification and records an in-app notification for each child due for KPSP screening.
 func (s *NotificationService) RemindNoKPSP(ctx context.Context) error {
-	wib, err := time.LoadLocation("Asia/Jakarta")
-	if err != nil {
-		wib = time.FixedZone("WIB", 7*3600)
-	}
-	nowWIB := time.Now().In(wib)
-	todayWIB := time.Date(nowWIB.Year(), nowWIB.Month(), nowWIB.Day(), 0, 0, 0, 0, wib)
+	todayWIB := utils.TodayWIB()
 
 	candidates, err := s.repo.ParentsDueForKPSP(ctx, todayWIB)
 	if err != nil || len(candidates) == 0 {
