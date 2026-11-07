@@ -2,7 +2,10 @@ package repository
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
+	"fmt"
+	"math/big"
 	"time"
 
 	"nusagizi_be/internal/models"
@@ -40,21 +43,65 @@ func (r *MotherProfileRepository) GetByUserID(ctx context.Context, userID string
 	return motherProfileID, err
 }
 
-// Create inserts a new mother_profile for the given user ID.
-func (r *MotherProfileRepository) Create(ctx context.Context, userID string) (uuid.UUID, error) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+func (r *MotherProfileRepository) Create(ctx context.Context, userID string) (uuid.UUID, string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
 	newID := uuid.New()
-	var query string = `
-		INSERT INTO mother_profiles (id, user_id) 
-		VALUES ($1, $2)
-	`
-	_, err := r.pool.Exec(ctx, query, newID, userID)
-	if err != nil {
-		return uuid.Nil, err
+	const maxAttempts = 10
+	var friendCode string
+
+	for attempt := 0; attempt < maxAttempts; attempt++ {
+		friendCode = generateFriendCode()
+		query := `
+			INSERT INTO mother_profiles (id, user_id, friend_code)
+			VALUES ($1, $2, $3)
+		`
+		_, err := r.pool.Exec(ctx, query, newID, userID, friendCode)
+		if err == nil {
+			return newID, friendCode, nil
+		}
+		if !isUniqueViolation(err) {
+			return uuid.Nil, "", err
+		}
 	}
-	return newID, nil
+	return uuid.Nil, "", fmt.Errorf("failed to generate unique friend_code after %d attempts", maxAttempts)
+}
+
+// GetByFriendCode resolves a friend_code to the mother_profile UUID.
+func (r *MotherProfileRepository) GetByFriendCode(ctx context.Context, friendCode string) (uuid.UUID, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	var motherProfileID uuid.UUID
+	query := `
+		SELECT id
+		FROM mother_profiles
+		WHERE friend_code = $1
+	`
+	err := r.pool.QueryRow(ctx, query, friendCode).Scan(&motherProfileID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, ErrNotFound
+	}
+	return motherProfileID, err
+}
+
+// GetFriendCodeByUserID returns the friend_code for the mother_profile belonging to the given user.
+func (r *MotherProfileRepository) GetFriendCodeByUserID(ctx context.Context, userID string) (*string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	var friendCode *string
+	query := `
+		SELECT friend_code
+		FROM mother_profiles
+		WHERE user_id = $1
+	`
+	err := r.pool.QueryRow(ctx, query, userID).Scan(&friendCode)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return friendCode, err
 }
 
 // GetAllForMenuCron returns all mother profiles with their last_menu_generate_date for menu generation cron processing.
@@ -152,4 +199,25 @@ func (r *MotherProfileRepository) GetCaregiverUserIDsByChildID(ctx context.Conte
 		caregiverIDs = append(caregiverIDs, uid)
 	}
 	return caregiverIDs, rows.Err()
+}
+
+// ================================== HELPER FUNCTION ===================================
+// friendCodeChars is the safe character set for friend codes.
+// Ambiguous characters O, I, L (similar to 0, 1) are excluded.
+const friendCodeChars = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+
+// generateFriendCode generates a cryptographically random 5-character friend code.
+func generateFriendCode() string {
+	const length = 5
+	result := make([]byte, length)
+	max := big.NewInt(int64(len(friendCodeChars)))
+	for i := range length {
+		n, _ := rand.Int(rand.Reader, max)
+		if n == nil {
+			result[i] = friendCodeChars[i%len(friendCodeChars)]
+			continue
+		}
+		result[i] = friendCodeChars[n.Int64()]
+	}
+	return string(result)
 }

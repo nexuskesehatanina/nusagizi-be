@@ -245,15 +245,17 @@ Status code yang dipakai di seluruh dokumen (di tiap endpoint hanya subset yang 
     "full_name": "...",
     "email": "...",
     "phone_number": "...",
-    "photo_url": "..."
+    "photo_url": "...",
+    "friend_code": "A3B9K"
 }
 ```
 
-| Field                                     | Type   | Keterangan                                                                                    |
-| ----------------------------------------- | ------ | --------------------------------------------------------------------------------------------- |
-| id                                        | UUID   | `mother_profiles.id`                                                                          |
-| user_id                                   | UUID   |                                                                                               |
-| full_name, email, phone_number, photo_url | string | join ke `users` — `mother_profiles` sendiri tidak punya kolom selain `id`/`user_id`/timestamp |
+| Field                                     | Type          | Keterangan                                                                                                      |
+| ----------------------------------------- | ------------- | --------------------------------------------------------------------------------------------------------------- |
+| id                                        | UUID          | `mother_profiles.id`                                                                                            |
+| user_id                                   | UUID          |                                                                                                                 |
+| full_name, email, phone_number, photo_url | string        | join ke `users`                                                                                                 |
+| friend_code                               | string \| null| 5 karakter unik kode pertemanan milik mother ini (digunakan pihak lain untuk add friend via Endpoint 49)       |
 
 - **Response Error**:
 
@@ -2140,23 +2142,26 @@ Dihasilkan ketika **seluruh anak** terblokir secara klinis (`need_catatan_dokter
 - **Request Body**:
 
 ```json
-{ "related_mother_profile_id": "<mother_profile_id_teman>" }
+{ "friend_code": "A3B9K" }
 ```
 
-| Field                     | Type | Wajib | Keterangan                                                                                      |
-| ------------------------- | ---- | ----- | ----------------------------------------------------------------------------------------------- |
-| related_mother_profile_id | UUID | Ya    | didapat dari hasil scan QR/deep-link teman (mekanisme sama seperti endpoint 52 untuk caregiver) |
+| Field       | Type   | Wajib | Keterangan                                                                                                                                                 |
+| ----------- | ------ | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| friend_code | string | Ya    | Friend Code 5 karakter unik milik mother yang ingin ditambahkan (A-Z, 2-9, tidak memuat O, I, L). Tidak sensitif terhadap case (di-normalize ke uppercase). |
 
 - **Response Body (201)**: `{ "id": "<contact_id>" }`
 - **Response Error**:
 
-| Status | Kasus                                                                            |
-| ------ | -------------------------------------------------------------------------------- |
-| 404    | `related_mother_profile_id` tidak ditemukan                                      |
-| 409    | contact sudah ada sebelumnya untuk pasangan ini                                  |
-| 422    | `related_mother_profile_id` == `mother_profile_id` (tidak bisa add diri sendiri) |
+| Status | Kasus                                                                                                                                       |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400    | format `friend_code` tidak valid (bukan 5 karakter atau memuat karakter terlarang) **ATAU** `friend_code` milik sendiri (self-add dicegah) |
+| 403    | requester belum memiliki mother profile                                                                                                     |
+| 404    | `friend_code` tidak ditemukan di database                                                                                                   |
+| 409    | contact sudah ada sebelumnya untuk pasangan ini                                                                                             |
 
-- **Catatan [ASUMSI — perlu konfirmasi]**: celah terbesar di v2 — sama sekali tidak ada endpoint untuk membuat `contacts`, padahal GET (37) dan DELETE (38) sudah ada. Skema `contacts` tidak punya tabel invite/QR-token terpisah, jadi diasumsikan mekanismenya mirip endpoint 52 (share/scan kode yang meng-encode `mother_profile_id`). Diasumsikan juga relasi pertemanan bersifat **mutual/dua arah** — satu panggilan endpoint ini akan insert **dua baris** (`(mother_profile_id, related_mother_profile_id)` dan sebaliknya `(related_mother_profile_id, mother_profile_id)`) supaya kedua mother saling melihat satu sama lain di list contacts masing-masing (endpoint 41). Kalau ternyata pertemanan dimaksud satu arah saja (mis. perlu approval dulu), desain ini perlu direvisi.
+- **Catatan**: 
+  - Ini adalah **satu-satunya cara** untuk menambahkan contact/teman di sistem. Endpoint add contact langsung menggunakan `mother_profile_id` (UUID) ditiadakan.
+  - Relasi pertemanan bersifat **mutual/dua arah** — satu panggilan endpoint ini akan me-resolve `friend_code` ke UUID pemiliknya lalu otomatis insert **dua baris** (`(mother_profile_id, related_mother_profile_id)` dan sebaliknya `(related_mother_profile_id, mother_profile_id)`) supaya kedua mother langsung saling melihat satu sama lain di list contacts masing-masing (endpoint 41). Hubungan pertemanan tidak memerlukan approval (instant mutual).
 
 ### 50. Edit foto
 
@@ -3002,7 +3007,7 @@ Berdasarkan parameter warna dari ketiga status (Hijau = Normal/Sesuai/Baik, Kuni
 | 46  | Photos & Contacts        | `GET /child-photos/{child_photo_id}`                                       | Get detail foto                                                      |
 | 47  | Photos & Contacts        | `POST /children/{child_id}/photos`                                         | Tambah foto (POV mother)                                             |
 | 48  | Photos & Contacts        | `POST /children/{child_id}/photos`                                         | Tambah foto (POV caregiver)                                          |
-| 49  | Photos & Contacts        | `POST /mother-profiles/contacts`                                           | [BARU] Tambah contact/teman                                          |
+| 49  | Photos & Contacts        | `POST /mother-profiles/contacts`                                           | [BARU] Tambah contact/teman via friend code                          |
 | 50  | Photos & Contacts        | `PATCH /child-photos/{child_photo_id}`                                     | [BARU] Edit foto                                                     |
 | 51  | Photos & Contacts        | `DELETE /child-photos/{child_photo_id}`                                    | [BARU] Hapus foto                                                    |
 | 52  | Caregiver                | `GET /mother-profiles/caregiver-engagements`                               | Get list akses caregiver (POV mother)                                |

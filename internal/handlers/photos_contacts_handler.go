@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"nusagizi_be/internal/models"
@@ -54,6 +55,9 @@ func (h *PhotosContactsHandler) GetContacts(c *gin.Context) {
 	c.JSON(http.StatusOK, contacts)
 }
 
+// validFriendCode matches exactly 5 chars from the safe set (A-Z without O,I,L + 2-9).
+var validFriendCode = regexp.MustCompile(`^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{5}$`)
+
 // AddContact (endpoint: 49)
 func (h *PhotosContactsHandler) AddContact(c *gin.Context) {
 	v, exists := c.Get("user")
@@ -64,26 +68,27 @@ func (h *PhotosContactsHandler) AddContact(c *gin.Context) {
 	}
 
 	var input struct {
-		RelatedMotherProfileID uuid.UUID `json:"related_mother_profile_id"`
+		FriendCode string `json:"friend_code"`
 	}
 	if err := c.ShouldBindJSON(&input); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": err.Error()}})
 		return
 	}
 
-	// Validate input related_mother_profile_id
-	if input.RelatedMotherProfileID == uuid.Nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "related_mother_profile_id cannot be empty"}})
+	// Normalize & validate format
+	friendCode := strings.ToUpper(strings.TrimSpace(input.FriendCode))
+	if !validFriendCode.MatchString(friendCode) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "friend_code must be exactly 5 characters (A-Z, 2-9, excluding O, I, L)"}})
 		return
 	}
 
-	contactID, err := h.service.AddContact(c.Request.Context(), requester.ID, input.RelatedMotherProfileID)
+	contactID, err := h.service.AddContact(c.Request.Context(), requester.ID, friendCode)
 	if err != nil {
 		switch {
 		case errors.Is(err, repository.ErrForbidden):
 			c.JSON(http.StatusForbidden, gin.H{"error": gin.H{"code": "FORBIDDEN", "message": "you do not have a mother profile"}})
 		case errors.Is(err, repository.ErrNotFound):
-			c.JSON(http.StatusNotFound, gin.H{"error": gin.H{"code": "NOT_FOUND", "message": "related mother profile not found"}})
+			c.JSON(http.StatusNotFound, gin.H{"error": gin.H{"code": "NOT_FOUND", "message": "friend_code not found"}})
 		case errors.Is(err, repository.ErrConflict):
 			c.JSON(http.StatusConflict, gin.H{"error": gin.H{"code": "CONFLICT", "message": "contact already exists"}})
 		case err.Error() == "cannot add yourself as a contact":

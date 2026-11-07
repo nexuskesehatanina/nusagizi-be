@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"nusagizi_be/internal/services"
+	"nusagizi_be/internal/utils"
 	"time"
 
 	"github.com/robfig/cron/v3"
@@ -17,15 +18,9 @@ type Scheduler struct {
 }
 
 // New creates and registers all scheduled cron jobs.
-// It depends strictly on services (MenuService and NotificationService).
 func New(menuSvc *services.MenuService, notifSvc *services.NotificationService) (*Scheduler, error) {
-	wib, err := time.LoadLocation("Asia/Jakarta")
-	if err != nil {
-		wib = time.FixedZone("WIB", 7*3600)
-	}
-
 	c := cron.New(
-		cron.WithLocation(wib),
+		cron.WithLocation(utils.WIB()),
 		cron.WithChain(cron.Recover(cron.DiscardLogger)),
 	)
 

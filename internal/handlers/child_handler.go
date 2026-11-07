@@ -7,6 +7,7 @@ import (
 	"nusagizi_be/internal/models"
 	"nusagizi_be/internal/repository"
 	"nusagizi_be/internal/services"
+	"nusagizi_be/internal/utils"
 
 	"strings"
 	"time"
@@ -71,7 +72,7 @@ func (h *ChildHandler) CreateChildProfile(c *gin.Context) {
 
 	// Generate the initial menu synchronously after creating the child profile.
 	if h.menuService != nil {
-		startDate := time.Now().UTC().Truncate(24 * time.Hour)
+		startDate := utils.TodayWIB()
 		if _, err := h.menuService.GenerateFromChild(c.Request.Context(), requester.ID, startDate); err != nil {
 			slog.ErrorContext(c.Request.Context(), "initial menu generation failed after child creation",
 				"user_id", requester.ID,
