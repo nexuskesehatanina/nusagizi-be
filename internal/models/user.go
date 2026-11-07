@@ -46,6 +46,7 @@ type MotherProfileResponse struct {
 	Email       string  `json:"email"`
 	PhoneNumber *string `json:"phone_number"`
 	PhotoURL    *string `json:"photo_url"`
+	FriendCode  *string `json:"friend_code"`
 }
 
 // CaregiverProfileResponse is the response body

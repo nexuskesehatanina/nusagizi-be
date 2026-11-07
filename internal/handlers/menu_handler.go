@@ -8,6 +8,7 @@ import (
 
 	"nusagizi_be/internal/models"
 	"nusagizi_be/internal/services"
+	"nusagizi_be/internal/utils"
 
 	"github.com/gin-gonic/gin"
 )
@@ -33,8 +34,8 @@ func (h *MenuHandler) GenerateFromChild(c *gin.Context) {
 		return
 	}
 
-	// Server determines start_date in UTC
-	startDate := time.Now().UTC().Truncate(24 * time.Hour)
+	// Server determines start_date in WIB
+	startDate := utils.TodayWIB()
 
 	result, err := h.menuService.GenerateFromChild(c.Request.Context(), requester.ID, startDate)
 
