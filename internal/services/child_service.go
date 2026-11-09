@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"nusagizi_be/internal/models"
 	"nusagizi_be/internal/repository"
@@ -16,6 +17,7 @@ type ChildService struct {
 	repo          *repository.ChildRepository
 	motherRepo    *repository.MotherProfileRepository
 	caregiverRepo *repository.CaregiverRepository
+	menuService   *MenuService
 	r2PublicURL   string
 }
 
@@ -23,9 +25,16 @@ func NewChildService(
 	repo *repository.ChildRepository,
 	motherRepo *repository.MotherProfileRepository,
 	caregiverRepo *repository.CaregiverRepository,
+	menuService *MenuService,
 	r2PublicURL string,
 ) *ChildService {
-	return &ChildService{repo: repo, motherRepo: motherRepo, caregiverRepo: caregiverRepo, r2PublicURL: r2PublicURL}
+	return &ChildService{
+		repo:          repo,
+		motherRepo:    motherRepo,
+		caregiverRepo: caregiverRepo,
+		menuService:   menuService,
+		r2PublicURL:   r2PublicURL,
+	}
 }
 
 // CreateChild creates a new child profile within a DB transaction (Endpoint: 7)
@@ -41,6 +50,21 @@ func (s *ChildService) CreateChild(ctx context.Context, userID string, input *mo
 	childID, err := s.repo.Create(ctx, motherProfileID, input)
 	if err != nil {
 		return uuid.Nil, err
+	}
+
+	// Hook: Trigger initial weekly menu generation asynchronously in background without sending notifications.
+	if s.menuService != nil {
+		startDate := utils.TodayWIB()
+		go func() {
+			bgCtx := context.Background()
+			if _, err := s.menuService.GenerateFromChild(bgCtx, userID, startDate, false); err != nil {
+				slog.ErrorContext(bgCtx, "initial menu generation failed after child creation",
+					"user_id", userID,
+					"child_id", childID,
+					"error", err,
+				)
+			}
+		}()
 	}
 
 	return childID, nil

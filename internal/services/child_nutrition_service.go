@@ -58,11 +58,32 @@ func (s *ChildNutritionService) GetTodayNutritionReport(ctx context.Context, use
 		return nil, err
 	}
 
-	resp, err := s.repo.GetTodayNutritionReport(ctx, childID, reportDate)
+	birthDate, err := s.childRepo.GetBirthDate(ctx, childID)
 	if err != nil {
 		return nil, err
 	}
+	ageMonths := utils.CalculateAgeInMonths(birthDate, reportDate)
 
+	resp, err := s.repo.GetTodayNutritionReport(ctx, childID, reportDate)
+	if err != nil {
+		if !errors.Is(err, repository.ErrNotFound) {
+			return nil, err
+		}
+		if ageMonths < 6 || ageMonths > 60 {
+			message := "Menu hanya tersedia untuk anak berusia 6 sampai 60 bulan."
+			return &child_nutri.TodayNutritionReportResponse{
+				ReportDate:    reportDate.Format("2006-01-02"),
+				AgeMonths:     ageMonths,
+				MenuStatus:    "outside_menu_age_range",
+				Message:       &message,
+				CanRegenerate: false,
+				ShoppingList:  []child_nutri.ShoppingListItem{},
+			}, nil
+		}
+		return nil, err
+	}
+
+	resp.AgeMonths = ageMonths
 	if resp.MenuStatus != "" && resp.MenuStatus != "menu_created" {
 		resp.CanRegenerate = false
 		return resp, nil
@@ -243,7 +264,27 @@ func (s *ChildNutritionService) GetTodayMenuShopping(ctx context.Context, userID
 	if err := checkChildAccess(ctx, userID, childID, s.motherRepo, s.caregiverRepo, s.childRepo); err != nil {
 		return nil, err
 	}
-	return s.repo.GetTodayMenuShopping(ctx, childID, targetDate)
+
+	birthDate, err := s.childRepo.GetBirthDate(ctx, childID)
+	if err != nil {
+		return nil, err
+	}
+	ageMonths := utils.CalculateAgeInMonths(birthDate, targetDate)
+
+	resp, err := s.repo.GetTodayMenuShopping(ctx, childID, targetDate)
+	if err != nil {
+		return nil, err
+	}
+	resp.AgeMonths = ageMonths
+
+	if resp.MenuStatus == nil && (ageMonths < 6 || ageMonths > 60) {
+		status := "outside_menu_age_range"
+		message := "Menu hanya tersedia untuk anak berusia 6 sampai 60 bulan."
+		resp.MenuStatus = &status
+		resp.Message = &message
+	}
+
+	return resp, nil
 }
 
 // ReuseRecipe (Endpoint: 30)

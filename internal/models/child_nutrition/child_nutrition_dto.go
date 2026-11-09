@@ -31,6 +31,7 @@ type ShoppingListItem struct {
 }
 
 type MenuShoppingResponse struct {
+	AgeMonths    int                `json:"age_months"`
 	MenuStatus   *string            `json:"menu_status"`
 	Message      *string            `json:"message"`
 	Menu         *MenuResponse      `json:"menu"`
@@ -40,6 +41,7 @@ type MenuShoppingResponse struct {
 type TodayNutritionReportResponse struct {
 	ID                 *uuid.UUID         `json:"id"`
 	ReportDate         string             `json:"report_date"`
+	AgeMonths          int                `json:"age_months"`
 	MenuStatus         string             `json:"menu_status"`
 	Message            *string            `json:"message"`
 	CanRegenerate      bool               `json:"can_regenerate"`

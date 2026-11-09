@@ -348,6 +348,11 @@ func (h *ChildNutritionHandler) SwapMainIngredientPriority(c *gin.Context) {
 	}
 
 	if err := h.service.SwapMainIngredientPriority(c.Request.Context(), requester.ID, reqBody); err != nil {
+		slog.WarnContext(c.Request.Context(), "[SwapMainIngredientPriority] request failed",
+			"error", err,
+			"report_id", reqBody.ReportID,
+			"user_id", requester.ID,
+		)
 		switch {
 		case errors.Is(err, repository.ErrForbidden):
 			c.JSON(http.StatusForbidden, gin.H{"error": gin.H{"code": "FORBIDDEN", "message": "you do not have access to this report"}})
@@ -360,7 +365,6 @@ func (h *ChildNutritionHandler) SwapMainIngredientPriority(c *gin.Context) {
 		case strings.Contains(err.Error(), "ai engine"):
 			c.JSON(http.StatusBadGateway, gin.H{"error": gin.H{"code": "UPSTREAM_ERROR", "message": "recipe guide recalculation failed"}})
 		default:
-			slog.ErrorContext(c.Request.Context(), "SwapMainIngredientPriority failed", "error", err)
 			c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "INTERNAL_ERROR", "message": "failed to update recipe selection"}})
 		}
 		return

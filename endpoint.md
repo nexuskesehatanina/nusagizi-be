@@ -1,12 +1,12 @@
-# NusaGizi — Dokumentasi Endpoint API (v4)
+# NusaGizi — Dokumentasi Endpoint API (v6)
 
-Dokumen ini adalah revisi dari `NusaGizi_Endpoint_Documentation_v3.md`, berdasarkan review langsung per endpoint. Ringkasan perubahan v3 -> v4 ada di tabel paling bawah dokumen. Riwayat sebelumnya:
+Dokumen ini adalah revisi komprehensif dari dokumentasi API NusaGizi berdasarkan review langsung per endpoint dan sinkronisasi kontrak terkini (termasuk validasi tanggal kalender, streak harian lokal, dan penyesuaian skema). Riwayat revisi:
 
-1. **v3**: standar dokumentasi per endpoint dibuat konsisten penuh (_Path Params_, _Query Params_, _Request Body_, _Response Body_, _Response Error_ di semua endpoint), endpoint baru nomor 47–67 ditambahkan untuk menutup celah CRUD.
-2. **Tidak ada pagination** — riwayat/list difilter per-bulan (`month`[+`year`]) atau age-range, bukan `page`/`limit`.
-3. **Endpoint autentikasi (login/register/refresh/logout) sengaja tidak dibuat** — sepenuhnya ditangani Auth0 di luar API ini.
+1. **v3 & v4**: Standarisasi skema request/response, penutupan celah CRUD (endpoint 47–67), konvensi R2 object key, dan pemisahan role.
+2. **v5**: Perhitungan on-the-fly untuk status evaluasi grafik pertumbuhan (Z-score) dan milestone.
+3. **v6**: Sinkronisasi kontrak tanggal kalender client-driven (`measured_at`, `photo_date`, `start_date`), grouping foto harian zona WIB (`Asia/Jakarta`), evaluasi streak dinamis dashboard, dan penyelarasan route table per `main.go`.
 
-Nomor endpoint asli dari v1/v2 dipertahankan agar mudah dibandingkan; endpoint yang isinya diubah ditandai **[FIX]**, endpoint baru ditandai **[BARU]**.
+Nomor endpoint asli dipertahankan agar mudah dibandingkan; endpoint yang disesuaikan ditandai **[FIX]** / **[FIX v6]**, endpoint baru ditandai **[BARU]**.
 
 ---
 
@@ -250,12 +250,12 @@ Status code yang dipakai di seluruh dokumen (di tiap endpoint hanya subset yang 
 }
 ```
 
-| Field                                     | Type          | Keterangan                                                                                                      |
-| ----------------------------------------- | ------------- | --------------------------------------------------------------------------------------------------------------- |
-| id                                        | UUID          | `mother_profiles.id`                                                                                            |
-| user_id                                   | UUID          |                                                                                                                 |
-| full_name, email, phone_number, photo_url | string        | join ke `users`                                                                                                 |
-| friend_code                               | string \| null| 5 karakter unik kode pertemanan milik mother ini (digunakan pihak lain untuk add friend via Endpoint 49)       |
+| Field                                     | Type           | Keterangan                                                                                               |
+| ----------------------------------------- | -------------- | -------------------------------------------------------------------------------------------------------- |
+| id                                        | UUID           | `mother_profiles.id`                                                                                     |
+| user_id                                   | UUID           |                                                                                                          |
+| full_name, email, phone_number, photo_url | string         | join ke `users`                                                                                          |
+| friend_code                               | string \| null | 5 karakter unik kode pertemanan milik mother ini (digunakan pihak lain untuk add friend via Endpoint 49) |
 
 - **Response Error**:
 
@@ -270,7 +270,7 @@ Status code yang dipakai di seluruh dokumen (di tiap endpoint hanya subset yang 
 
 ## 2. Modul: Child Profile
 
-### 7. Tambah profil anak
+### 7. Tambah profil anak [FIX v6]
 
 - **Method & Path**: `POST /children`
 - **Authorization**: `mother_profile_id` diambil dari `user_id` yang login (bukan dari body)
@@ -284,6 +284,10 @@ Status code yang dipakai di seluruh dokumen (di tiap endpoint hanya subset yang 
     "birth_date": "22-07-2026",
     "gender": "male",
     "photo_url": "child-profile/3f9a7c2e-.../a1c2-uuid.webp",
+    "height_cm": 89,
+    "weight_kg": 12.4,
+    "head_circumference_cm": 47,
+    "measured_at": "22-07-2026",
     "allergies": {
         "food": ["Kacang", "Telur"],
         "medicine": ["Penisilin"],
@@ -304,6 +308,10 @@ Status code yang dipakai di seluruh dokumen (di tiap endpoint hanya subset yang 
 | birth_date                                     | date            | Ya    | `DD-MM-YYYY`                                                                                                                     |
 | gender                                         | enum            | Ya    | `male` / `female`                                                                                                                |
 | photo_url                                      | string          | Tidak | Diisi `object_key` hasil `POST /images/presign-upload` (kategori `child-profile`), bukan URL langsung — lihat konvensi R2 di §0. |
+| height_cm                                      | number          | Ya    | > 0 (data pertumbuhan awal, disimpan otomatis ke `child_growth_reports`)                                                         |
+| weight_kg                                      | number          | Ya    | > 0 (data pertumbuhan awal, disimpan otomatis ke `child_growth_reports`)                                                         |
+| head_circumference_cm                          | number          | Ya    | > 0 (data pertumbuhan awal, disimpan otomatis ke `child_growth_reports`)                                                         |
+| measured_at                                    | date            | Ya    | `DD-MM-YYYY` (tanggal kalender pengukuran awal dari lokal HP pengguna)                                                           |
 | allergies.food / .medicine / .animal / .others | array\<string\> | Tidak | tiap item -> row `child_allergy_profiles` dengan `category` sesuai key                                                           |
 | chronic_diseases                               | array\<string\> | Tidak | -> row `child_chronic_disease_profiles.disease_name`                                                                             |
 | diets                                          | array\<string\> | Tidak | -> row `child_diet_profiles.diet_name`                                                                                           |
@@ -314,12 +322,16 @@ Status code yang dipakai di seluruh dokumen (di tiap endpoint hanya subset yang 
 - **Response Body (201)**: `{ "id": "<child_id>" }`
 - **Response Error**:
 
-| Status | Kasus                                                       |
-| ------ | ----------------------------------------------------------- |
-| 400    | `birth_date` bukan tanggal valid, `gender` bukan enum valid |
-| 422    | `full_name`/`birth_date`/`gender` kosong                    |
+| Status | Kasus                                                                                                                              |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| 400    | `birth_date` atau `measured_at` bukan tanggal valid (`DD-MM-YYYY`), `gender` bukan enum valid                                      |
+| 422    | `full_name`/`birth_date`/`gender`/`measured_at` kosong, atau `height_cm`/`weight_kg`/`head_circumference_cm` tidak diisi atau <= 0 |
 
-- **Catatan**: Field diganti dari Indonesia (`name`, `date_of_birth`, `alergi`, `kondisi_kronis`, dst) ke English snake_case sesuai konvensi.
+- **Catatan [FIX v6]**:
+    - Field input menggunakan konvensi English snake_case (`full_name`, `birth_date`, dst).
+    - Initial growth report (`height_cm`, `weight_kg`, `head_circumference_cm`) dibuat secara atomik dalam transaksi database yang sama dengan `child`. Kolom `measured_at` **wajib** diisi tanggal kalender dari input `measured_at` client (tanpa fallback jam server).
+    - Validasi: `height_cm`, `weight_kg`, `head_circumference_cm` wajib diisi angka riil > 0, serta `measured_at` wajib ada (HTTP 422 `UNPROCESSABLE_ENTITY`). Format `birth_date` dan `measured_at` harus valid `DD-MM-YYYY` (HTTP 400 `BAD_REQUEST`).
+    - Setelah profil anak berhasil dibuat, backend secara otomatis men-generate menu 7 hari pertama untuk keluarga secara silent di background/asynchronous (tanpa mem-block response HTTP client dan tanpa mengirimkan notifikasi ke caregiver maupun inbox notifikasi).
 - **[BARU] Catatan foto saat create**: karena `child_id` belum ada saat Flutter memanggil `POST /images/presign-upload` (endpoint ini dipanggil sebelum `POST /children`), `owner_id` pada request presign untuk kategori `child-profile` boleh dikosongkan — backend cukup generate `object_key` unik (mis. pakai UUID acak sebagai pengganti folder), tidak wajib folder-nya sama persis dengan `child_id` final.
 
 ### 8. Update profil anak
@@ -1163,14 +1175,21 @@ null
 
 > Catatan umum: Laporan dan menu gizi anak ditentukan secara eksplisit per tanggal (`report_date` dan `menu_date` format `YYYY-MM-DD`). Relasi menu harian dan status blocker diakses via LEFT JOIN antara `child_menu_statuses` dan `child_nutrition_reports`.
 
-### 29. Get nutrition report + menu hari ini + shopping list (POV mother)
+### 29. Get status + laporan gizi + menu + shopping list per tanggal
 
 - **Method & Path**: `GET /children/{child_id}/nutrition/today`
+- **Authorization**: JWT wajib. `child_id` harus dapat diakses oleh user yang login.
 - **Path Params**: `child_id` (UUID)
-- **Query Params**: `date` (Wajib, format `YYYY-MM-DD`)
+- **Query Params**: `date` (**wajib**, format `YYYY-MM-DD`)
 - **Request Body**: `-` (tidak ada)
 
-#### Kasus 1: Menu Berhasil Dibuat (`menu_status = "menu_created"`)
+> **Kontrak untuk client:** Endpoint ini adalah sumber status menu untuk **satu anak pada satu tanggal**. Client wajib memanggil endpoint ini ketika membuka detail/menu anak, termasuk saat tidak ada menu. Jangan menyimpulkan alasan dari `menu: null`: gunakan `menu_status` dan `message`.
+>
+> Backend mencari status persisten lebih dulu dari `child_menu_statuses`, lalu mengambil laporan/menu bila `menu_status = "menu_created"`. Karena itu, anak yang terblokir tetap memperoleh `200 OK`, meskipun tidak ada row pada `child_nutrition_reports` dan `menu` bernilai `null`.
+>
+> Jika tidak ada status persisten untuk tanggal tersebut, backend menghitung usia anak pada nilai query `date`. Anak yang berusia di luar 6–60 bulan memperoleh status API virtual `outside_menu_age_range`. Status ini **tidak** disimpan pada `child_menu_statuses` dan tidak dikirim ke AI Engine.
+
+#### Kasus 1: Menu tersedia (`menu_status = "menu_created"`)
 
 - **Response Body (200)**:
 
@@ -1178,6 +1197,7 @@ null
 {
     "id": "0c361903-32ad-4c04-bd1e-9f9b875e532c",
     "report_date": "2026-08-14",
+    "age_months": 18,
     "menu_status": "menu_created",
     "message": null,
     "can_regenerate": true,
@@ -1216,7 +1236,7 @@ null
 }
 ```
 
-#### Kasus 2: Menu Terblokir Klinis (`menu_status = "need_catatan_dokter"` atau `"refer_urgent"`)
+#### Kasus 2: Terblokir — membutuhkan catatan dokter (`menu_status = "need_catatan_dokter"`)
 
 - **Response Body (200)**:
 
@@ -1224,6 +1244,7 @@ null
 {
     "id": null,
     "report_date": "2026-08-14",
+    "age_months": 18,
     "menu_status": "need_catatan_dokter",
     "message": "Menu belum dibuat karena anak memerlukan catatan dokter.",
     "can_regenerate": false,
@@ -1241,30 +1262,90 @@ null
 }
 ```
 
-> **Catatan blocker:** Jika `menu_status = "refer_urgent"`, `message` berisi: _"Menu belum dibuat karena anak perlu dirujuk ke dokter/fasilitas kesehatan."_. Nilai `id`, `status`, dan `menu` bernilai `null` karena menu/laporan nutrisi memang tidak dibuat saat anak terblokir.
+#### Kasus 3: Terblokir — perlu rujukan medis (`menu_status = "refer_urgent"`)
 
-| Field                                                         | Type          | Keterangan                                                                                                                                                     |
-| ------------------------------------------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| id                                                            | UUID / null   | `child_nutrition_reports.id` (null jika berstatus blocked)                                                                                                     |
-| report_date                                                   | string        | Tanggal berlakunya laporan gizi (YYYY-MM-DD)                                                                                                                   |
-| menu_status                                                   | string        | Status menu anak: `menu_created`, `need_catatan_dokter`, atau `refer_urgent`                                                                                   |
-| message                                                       | string / null | Pesan deskriptif ramah UI bunda ketika menu terblokir                                                                                                          |
-| can_regenerate                                                | boolean       | Indikator apakah menu hari ini bisa di-regenerate oleh AI (bernilai `false` jika resep hari ini adalah hasil 'reuse' dari hari sebelumnya atau menu terblokir) |
-| calories/protein/fat/carbohydrate                             | number        | Konsumsi nutrisi aktual                                                                                                                                        |
-| target_calories/target_protein/target_fat/target_carbohydrate | number        | Target kebutuhan gizi harian anak (ditentukan dari Catatan Dokter Prioritas 1 atau Standar AKG 2019 Prioritas 2)                                               |
-| status                                                        | string / null | Evaluasi pencapaian makronutrisi (Normal, Kurang Optimal, Berisiko, Sangat Buruk). Bernilai null jika anak berstatus blocked                                   |
-| menu                                                          | object / null | Objek menu dan daftar resep hari ini. Bernilai null jika menu terblokir                                                                                        |
-| menu.id                                                       | UUID          | Identik dengan ID laporan                                                                                                                                      |
-| menu.recipes[]                                                | array         | Daftar resep/makanan yang ada di dalam menu hari ini                                                                                                           |
-| shopping_list[]                                               | array         | Daftar bahan belanja dari menu (bahan utama / priority 1). Kosong `[]` jika menu terblokir                                                                     |
+- **Response Body (200)**:
+
+```json
+{
+    "id": null,
+    "report_date": "2026-08-14",
+    "age_months": 18,
+    "menu_status": "refer_urgent",
+    "message": "Menu belum dibuat karena anak perlu dirujuk ke dokter/fasilitas kesehatan.",
+    "can_regenerate": false,
+    "calories": 0,
+    "target_calories": 0,
+    "protein": 0,
+    "target_protein": 0,
+    "fat": 0,
+    "target_fat": 0,
+    "carbohydrate": 0,
+    "target_carbohydrate": 0,
+    "status": null,
+    "menu": null,
+    "shopping_list": []
+}
+```
+
+#### Kasus 4: Di luar rentang usia menu (`menu_status = "outside_menu_age_range"`)
+
+Status ini hanya dikembalikan ketika **tidak ada** status menu persisten untuk tanggal tersebut dan usia anak pada `date` kurang dari 6 bulan atau lebih dari 60 bulan.
+
+- **Response Body (200)**:
+
+```json
+{
+    "id": null,
+    "report_date": "2026-08-14",
+    "age_months": 4,
+    "menu_status": "outside_menu_age_range",
+    "message": "Menu hanya tersedia untuk anak berusia 6 sampai 60 bulan.",
+    "can_regenerate": false,
+    "calories": 0,
+    "target_calories": 0,
+    "protein": 0,
+    "target_protein": 0,
+    "fat": 0,
+    "target_fat": 0,
+    "carbohydrate": 0,
+    "target_carbohydrate": 0,
+    "status": null,
+    "menu": null,
+    "shopping_list": []
+}
+```
+
+#### Aturan tampilan client
+
+| `menu_status`            | Arti dan tindakan UI                                                                                                      |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `menu_created`           | Tampilkan `menu`, ringkasan gizi, serta `shopping_list`.                                                                  |
+| `need_catatan_dokter`    | Jangan tampilkan state "menu belum dibuat" generik. Tampilkan `message` dan CTA untuk melihat/menambahkan catatan dokter. |
+| `refer_urgent`           | Jangan tampilkan state "menu belum dibuat" generik. Tampilkan `message` dan CTA/informasi rujukan medis.                  |
+| `outside_menu_age_range` | Tampilkan `message` sebagai informasi kelayakan usia. Jangan tampilkan CTA catatan dokter/rujukan atau state error menu.  |
+
+| Field                                                                       | Type          | Keterangan                                                                                                                    |
+| --------------------------------------------------------------------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `id`                                                                        | UUID / null   | ID `child_nutrition_reports`; `null` untuk status tanpa laporan/menu.                                                         |
+| `report_date`                                                               | string        | Tanggal status/menu yang diminta (`YYYY-MM-DD`).                                                                              |
+| `age_months`                                                                | integer       | Usia anak dalam bulan penuh pada `report_date`; dikirim untuk semua `menu_status` dan tidak disimpan sebagai status database. |
+| `menu_status`                                                               | string        | `menu_created`, `need_catatan_dokter`, `refer_urgent`, atau `outside_menu_age_range`. Ini penentu utama UI.                   |
+| `message`                                                                   | string / null | Pesan siap tampil untuk status non-menu; `null` ketika menu tersedia.                                                         |
+| `can_regenerate`                                                            | boolean       | `false` ketika menu terblokir, anak tidak eligible usia, atau resep merupakan hasil reuse.                                    |
+| `calories` / `protein` / `fat` / `carbohydrate`                             | number        | Konsumsi nutrisi aktual; bernilai `0` ketika tidak ada laporan.                                                               |
+| `target_calories` / `target_protein` / `target_fat` / `target_carbohydrate` | number        | Target nutrisi; bernilai `0` ketika laporan tidak dibuat.                                                                     |
+| `status`                                                                    | string / null | Evaluasi pencapaian nutrisi; `null` ketika laporan tidak dibuat.                                                              |
+| `menu`                                                                      | object / null | Objek menu; `null` ketika tidak ada menu.                                                                                     |
+| `shopping_list`                                                             | array         | Daftar bahan belanja; `[]` ketika tidak ada menu.                                                                             |
 
 - **Response Error**:
 
-| Status | Kasus                                                              |
-| ------ | ------------------------------------------------------------------ |
-| 400    | Parameter `date` tidak dikirim atau formatnya salah / invalid UUID |
-| 403    | `child_id` bukan milik user yang login                             |
-| 404    | Belum ada menu/status generate untuk tanggal ini                   |
+| Status | Kasus                                                                             |
+| ------ | --------------------------------------------------------------------------------- |
+| 400    | Parameter `date` tidak dikirim/formatnya salah, atau `child_id` bukan UUID valid. |
+| 403    | `child_id` bukan anak yang dapat diakses user login.                              |
+| 404    | Tidak ada status generate maupun menu untuk anak dan tanggal tersebut.            |
 
 ### 30. Reuse Recipe (Tukar Menu dengan Hari Lalu)
 
@@ -1567,7 +1648,7 @@ Bahan pengganti dipersistensikan sebagai priority `1` pada `main_ingredients`. B
 | ------ | --------------------------- |
 | 403    | bukan milik user yang login |
 
-### 36. [BARU] Get riwayat nutrition report per bulan
+### 36. [BARU] Get riwayat nutrition report per bulan [FIX v6]
 
 - **Method & Path**: `GET /children/{child_id}/nutrition-reports`
 - **Authorization**: sesuai `child_id`
@@ -1580,13 +1661,14 @@ Bahan pengganti dipersistensikan sebagai priority `1` pada `main_ingredients`. B
 | year  | integer | Ya    | `YYYY`     |
 
 - **Request Body**: `-` (tidak ada)
-- **Response Body [FIX v4] (200)**: list `child_nutrition_reports` dalam bulan tsb, diurutkan `created_at` naik:
+- **Response Body [FIX v6] (200)**: list `child_nutrition_reports` dalam bulan & tahun tsb, diurutkan berdasarkan `report_date` naik:
 
 ```json
 [
     {
-        "id": "...",
-        "created_at": "...",
+        "id": "0c361903-32ad-4c04-bd1e-9f9b875e532c",
+        "report_date": "2026-08-14",
+        "created_at": "2026-08-14T07:00:00Z",
         "calories": 800,
         "protein": 20,
         "fat": 15,
@@ -1597,13 +1679,14 @@ Bahan pengganti dipersistensikan sebagai priority `1` pada `main_ingredients`. B
 ]
 ```
 
-| Field                             | Type          | Keterangan                                                                                                                                                       |
-| --------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| id                                | UUID          | `child_nutrition_reports.id`                                                                                                                                     |
-| created_at                        | datetime      |                                                                                                                                                                  |
-| calories/protein/fat/carbohydrate | integer       | aktual — **[FIX v4]** field `target_*` dihapus dari response ini                                                                                                 |
-| status                            | string        | Ditentukan dari pencapaian >= 90% target makronutrisi harian (format: Normal, Kurang Optimal, Berisiko, Sangat Buruk). Sama dengan endpoint 29.                  |
-| meal_times                        | array\<enum\> | **[FIX v4]** `recipes.meal_time` dari resep yang `portions_consumed > 0` pada hari itu, join `child_nutrition_reports` -> `child_nutrition_recipes` -> `recipes` |
+| Field                             | Type          | Keterangan                                                                                                                                          |
+| --------------------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| id                                | UUID          | `child_nutrition_reports.id`                                                                                                                        |
+| report_date                       | date          | Tanggal kalender berlakunya laporan gizi (`YYYY-MM-DD`)                                                                                             |
+| created_at                        | datetime      | Timestamp UTC saat laporan pertama kali dibuat                                                                                                      |
+| calories/protein/fat/carbohydrate | integer       | aktual konsumsi gizi — field `target_*` di-exclude dari response JSON (`json:"-"`)                                                                  |
+| status                            | string        | Ditentukan dari pencapaian >= 90% target makronutrisi harian (format: Normal, Kurang Optimal, Berisiko, Sangat Buruk). Sama dengan endpoint 29.     |
+| meal_times                        | array\<enum\> | `recipes.meal_time` dari resep yang `portions_consumed > 0` pada hari itu, join `child_nutrition_reports` -> `child_nutrition_recipes` -> `recipes` |
 
 - **Response Error**:
 
@@ -1612,7 +1695,7 @@ Bahan pengganti dipersistensikan sebagai priority `1` pada `main_ingredients`. B
 | 400    | `month` bukan 1-12          |
 | 403    | bukan milik user yang login |
 
-- **Catatan**: celah dari v2 — sebelumnya hanya ada "hari ini" (#15), tidak ada cara melihat tren gizi mingguan/bulanan (mis. untuk grafik protein vs target selama sebulan).
+- **Catatan [FIX v6]**: Query menyaring database menggunakan kolom tanggal kalender `report_date` (`EXTRACT(MONTH FROM r.report_date) = $2 AND EXTRACT(YEAR FROM r.report_date) = $3`) dan diurutkan `ORDER BY r.report_date ASC`. Menjamin urutan data dan agregasi bulanan konsisten terhadap tanggal menu, bukan jam teknis UTC pembuatan database.
 
 ### 37. [BARU] Get list ingredient untuk daily shop (POV Mother & Caregiver)
 
@@ -1668,13 +1751,17 @@ Bahan pengganti dipersistensikan sebagai priority `1` pada `main_ingredients`. B
     - Query melakukan JOIN dari `children` sampai `ingredients`; layer Go mengelompokkan hasil menjadi `report_id → recipe_id + slot → substitutes`.
     - Slot yang tidak memiliki satu bahan `priority = 1` dianggap pelanggaran invariant dan menghasilkan error internal, bukan respons parsial.
 
-### 38. [BARU] Get menu hari ini + shopping list (POV caregiver)
+### 38. [BARU] Get status + menu hari ini + shopping list (POV caregiver)
 
 - **Method & Path**: `GET /children/{child_id}/nutrition-reports/today/shopping`
-- **Authorization**: sesuai `child_id` (mother/caregiver)
+- **Authorization**: JWT wajib; user harus memiliki akses ke `child_id` sebagai mother atau caregiver aktif.
 - **Path Params**: `child_id` (UUID)
-- **Query Params**: `date` (Wajib, format `YYYY-MM-DD`)
+- **Query Params**: `date` (**wajib**, format `YYYY-MM-DD`)
 - **Request Body**: `-` (tidak ada)
+
+> **Kontrak untuk client:** Endpoint ini adalah sumber status menu caregiver per anak dan tanggal. Client wajib menggunakan `menu_status` dan `message`, bukan menyimpulkan alasan hanya dari `menu: null`. `age_months` selalu dikirim dan dihitung berdasarkan tanggal query `date`.
+>
+> Status `outside_menu_age_range` adalah status API virtual. Status tersebut tidak disimpan di `child_menu_statuses` dan dikembalikan ketika tidak ada status persisten serta usia anak di luar 6–60 bulan.
 
 #### Kasus 1: Menu Berhasil Dibuat (`menu_status = "menu_created"`)
 
@@ -1682,6 +1769,7 @@ Bahan pengganti dipersistensikan sebagai priority `1` pada `main_ingredients`. B
 
 ```json
 {
+    "age_months": 18,
     "menu_status": "menu_created",
     "message": null,
     "menu": {
@@ -1716,6 +1804,7 @@ Bahan pengganti dipersistensikan sebagai priority `1` pada `main_ingredients`. B
 
 ```json
 {
+    "age_months": 18,
     "menu_status": "refer_urgent",
     "message": "Menu belum dibuat karena anak perlu dirujuk ke dokter/fasilitas kesehatan.",
     "menu": null,
@@ -1725,12 +1814,27 @@ Bahan pengganti dipersistensikan sebagai priority `1` pada `main_ingredients`. B
 
 > **Catatan:** Jika `menu_status = "need_catatan_dokter"`, `message` berisi: _"Menu belum dibuat karena anak memerlukan catatan dokter."_.
 
-#### Kasus 3: Belum Ada Data Menu untuk Tanggal Ini
+#### Kasus 3: Di luar rentang usia menu (`menu_status = "outside_menu_age_range"`)
+
+Dikembalikan ketika tidak ada status persisten untuk tanggal tersebut dan usia anak pada `date` kurang dari 6 bulan atau lebih dari 60 bulan.
+
+```json
+{
+    "age_months": 4,
+    "menu_status": "outside_menu_age_range",
+    "message": "Menu hanya tersedia untuk anak berusia 6 sampai 60 bulan.",
+    "menu": null,
+    "shopping_list": []
+}
+```
+
+#### Kasus 4: Belum ada data menu untuk tanggal ini
 
 - **Response Body (200)**:
 
 ```json
 {
+    "age_months": 18,
     "menu_status": null,
     "message": null,
     "menu": null,
@@ -1738,12 +1842,13 @@ Bahan pengganti dipersistensikan sebagai priority `1` pada `main_ingredients`. B
 }
 ```
 
-| Field         | Type          | Keterangan                                                                                             |
-| ------------- | ------------- | ------------------------------------------------------------------------------------------------------ |
-| menu_status   | string / null | Status menu anak: `menu_created`, `need_catatan_dokter`, `refer_urgent`, atau null jika belum ada menu |
-| message       | string / null | Pesan penjelasan bagi caregiver saat menu terblokir                                                    |
-| menu          | object / null | Objek menu dan resep hari ini. Bernilai null jika terblokir atau belum di-generate                     |
-| shopping_list | array         | Daftar belanja bahan utama untuk menu hari ini. Kosong `[]` jika terblokir atau belum di-generate      |
+| Field           | Type          | Keterangan                                                                                                                                            |
+| --------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `age_months`    | integer       | Usia anak dalam bulan penuh pada `date`; selalu dikirim.                                                                                              |
+| `menu_status`   | string / null | `menu_created`, `need_catatan_dokter`, `refer_urgent`, `outside_menu_age_range`, atau `null` jika belum ada status dan anak masih dalam rentang usia. |
+| `message`       | string / null | Pesan penjelasan siap tampil bagi caregiver untuk status non-menu.                                                                                    |
+| `menu`          | object / null | Objek menu dan resep; `null` jika terblokir, di luar usia, atau belum dibuat.                                                                         |
+| `shopping_list` | array         | Daftar belanja bahan utama; `[]` jika tidak ada menu.                                                                                                 |
 
 - **Response Error**:
 
@@ -1754,18 +1859,30 @@ Bahan pengganti dipersistensikan sebagai priority `1` pada `main_ingredients`. B
 | 403    | User tidak punya akses ke anak ini           |
 | 500    | Internal server error                        |
 
-### 39. [BARU] Generate menu dari AI (Food Engine)
+### 39. [BARU] Generate menu dari AI (Food Engine) [FIX v6]
 
 - **Method & Path**: `POST /menu/generate/from-child`.
 - **Authorization**: JWT wajib; `user_id` berasal dari token. Profil anak diambil hanya dari keluarga pengguna (ibu).
-- **Path/Query Params**: tidak ada.
-- **Request Body**: tidak diperlukan; tanggal mulai ditentukan server (UTC hari ini).
+- **Path/Query Params**: `-` (tidak ada)
+- **Request Body** (Opsional):
+
+```json
+{
+    "start_date": "08-11-2026"
+}
+```
+
+| Field        | Type | Wajib | Keterangan                                                                                                                                                                                                                |
+| :----------- | :--- | :---: | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `start_date` | date | Tidak | `DD-MM-YYYY` atau `YYYY-MM-DD`. Menentukan tanggal mulai hari ke-1 menu sesuai waktu lokal perangkat ibu (H+0 hingga H+6). Jika tidak dikirim atau parsing gagal, default tanggal hari ini zona WIB (`utils.TodayWIB()`). |
+
 - **Mekanisme**:
-    1. Backend menyusun envelope request ke Food Engine AI (`POST /api/v1/menu/generate`) berisi profil fisik seluruh anak aktif milik ibu (hanya UUID tanpa field `nama`) dan `catatan_dokter` yang diindeks berdasarkan UUID anak.
+    1. Backend menyusun envelope request ke Food Engine AI (`POST /api/v1/menu/generate`) berisi profil fisik seluruh anak aktif milik ibu (hanya UUID tanpa field `nama`) dan `catatan_dokter` yang diindeks berdasarkan UUID anak. Rentang 7 hari menu dimulai dari `start_date` (`H+0` s.d. `H+6`).
     2. Hasil AI divalidasi dan disimpan secara atomik:
-        - Menu yang berhasil disimpan ke `child_nutrition_reports` (dengan target nutrisi harian yang di-resolve via Prioritas 1: Catatan Dokter `target_harian`, atau Prioritas 2: Standar AKG 2019) dan `child_nutrition_recipes`, lalu di-upsert status `'menu_created'` di `child_menu_statuses`.
-        - Anak yang terblokir disimpan statusnya (`'need_catatan_dokter'` atau `'refer_urgent'`) ke `child_menu_statuses` untuk seluruh rentang tanggal menu.
-    3. Notifikasi asinkron dikirimkan ke Ibu (`nutrition_page`) dan Pengasuh aktif terkait (`home_caregiver_page`) jika ada anak yang terblokir. Notifikasi menu mingguan baru dikirim ke pengasuh hanya jika ada anak yang berhasil dibuatkan menu (`success_count > 0`).
+        - Menu yang berhasil disimpan ke `child_nutrition_reports` (dengan kolom `report_date` berurutan mulai dari `start_date`, dan target nutrisi harian yang di-resolve via Prioritas 1: Catatan Dokter `target_harian`, atau Prioritas 2: Standar AKG 2019) dan `child_nutrition_recipes`, lalu di-upsert status `'menu_created'` di `child_menu_statuses` (dengan `menu_date = report_date`).
+        - Anak yang terblokir disimpan statusnya (`'need_catatan_dokter'` atau `'refer_urgent'`) ke `child_menu_statuses` untuk seluruh rentang tanggal menu 7 hari tersebut.
+        - Kolom `mother_profiles.last_menu_generate_date` diperbarui menjadi `start_date` untuk acuan pembatasan cron generator harian.
+    3. Notifikasi asinkron dikirimkan ke Ibu (`nutrition_page`) dan Pengasuh aktif terkait (`home_caregiver_page`) jika ada anak yang terblokir. Notifikasi menu mingguan baru dikirim ke pengasuh jika ada anak yang berhasil dibuatkan menu (`success_count > 0`). _Catatan: saat alur create child profile baru (endpoint 7), regenerasi menu berjalan secara silent tanpa mengirimkan notifikasi._
 
 #### A. Full Success (`201 Created`)
 
@@ -1965,14 +2082,14 @@ Dihasilkan ketika **seluruh anak** terblokir secara klinis (`need_catatan_dokter
 
 - **Catatan**: hard delete (tabel `contacts` tidak punya `deleted_at`). Jika implementasi endpoint 49 membuat baris dua arah (lihat catatan di 62), pertimbangkan apakah delete ini perlu ikut menghapus baris pasangannya juga (baris di sisi teman) — perlu didiskusikan terpisah.
 
-### 43. Get semua foto anak milik mother (APAKAH BEST PRACTICE DIPECAH?)
+### 43. Get foto anak milik mother [FIX v6]
 
 - **Method & Path**: `GET /mother-profiles/child-photos`
 - **Path Params**: `-` (tidak ada)
 - **Query Params**:
-    - `child_id` (opsional, UUID): jika dikirim, endpoint hanya akan me-return daftar foto khusus untuk anak dengan ID ini. **[BARU]** Jika menggunakan ID anak, sistem secara otomatis akan menyortir dan **hanya mereturn 1 buah foto terakhir (terbaru) per harinya**.
-    - `latest_per_child` (opsional, boolean): contoh `?latest_per_child=true`. Jika dikirim (tanpa `child_id`), sistem akan me-return tepat 1 buah foto absolut yang **paling baru** dari rentetan foto masing-masing anak. Cocok untuk _Carousel Home Screen_.
-    - Jika kosong (tidak mengirim `child_id` maupun `latest_per_child`), _semua_ foto dari seluruh anak milik akun (mother) ini akan di-return seperti biasa (tanpa filter per-hari).
+    - `child_id` (opsional, UUID): jika dikirim, endpoint me-return daftar foto khusus untuk anak dengan ID ini. Sistem menyortir dan **hanya mereturn 1 foto terakhir (terbaru) per hari kalendernya** (format list foto timeline kalender memori).
+    - `latest_per_child` (opsional, boolean): contoh `?latest_per_child=true`. Jika dikirim (tanpa `child_id`), sistem me-return tepat 1 buah foto absolut yang **paling baru** dari masing-masing anak. Cocok untuk _Carousel Home Screen_.
+    - Jika kosong (tidak mengirim `child_id` maupun `latest_per_child`), _semua_ foto dari seluruh anak milik akun (mother) ini akan di-return seperti biasa (`ORDER BY p.created_at DESC`).
 - **Request Body**: `-` (tidak ada)
 - **Response Body (200)**: Array dari `child_photos`
 
@@ -1983,7 +2100,8 @@ Dihasilkan ketika **seluruh anak** terblokir secara klinis (`need_catatan_dokter
         "child_id": "...",
         "photo_url": "https://pub-f0a5b9ad0ac748b999bd2def474e2b70.r2.dev/social/...",
         "is_review_required": false,
-        "created_at": "2024-01-01T10:00:00Z"
+        "created_at": "2024-01-01T10:00:00Z",
+        "updated_at": "2024-01-01T10:00:00Z"
     }
 ]
 ```
@@ -2072,12 +2190,12 @@ Dihasilkan ketika **seluruh anak** terblokir secara klinis (`need_catatan_dokter
 | 403    | bukan milik user yang login |
 | 404    | tidak ditemukan             |
 
-### 47. Tambah foto (POV mother)
+### 47. Tambah foto (POV mother) [FIX v6]
 
 - **Method & Path**: `POST /children/{child_id}/photos/mother`
 - **Path Params**: `child_id` (UUID)
 - **Query Params**: `-` (tidak ada)
-- **Request Body [FIX]**:
+- **Request Body [FIX v6]**:
 
 ```json
 {
@@ -2085,53 +2203,73 @@ Dihasilkan ketika **seluruh anak** terblokir secara klinis (`need_catatan_dokter
     "caption": "razky breakfast telur pagi ini",
     "visibility": "selected_only",
     "list_visibility": ["<contact_id_1>", "<contact_id_2>", "<contact_id_3>"],
-    "is_review_required": false
+    "is_review_required": false,
+    "photo_date": "08-11-2026"
 }
 ```
 
-| Field              | Type          | Wajib                                   | Keterangan                                                                          |
-| ------------------ | ------------- | --------------------------------------- | ----------------------------------------------------------------------------------- |
-| url                | string        | Ya                                      | Harus berupa relative R2 object key (cth: `social/...`) -> `child_photos.photo_url` |
-| caption            | string        | Ya **[FIX v4]**                         |                                                                                     |
-| visibility         | enum          | Ya                                      | `all` / `private` / `selected_only`                                                 |
-| list_visibility    | array\<UUID\> | Wajib jika `visibility="selected_only"` | tiap item `contact_id` -> insert row `photo_shares`                                 |
-| is_review_required | boolean       | Tidak (default `false`)                 |                                                                                     |
+| Field              | Type          | Wajib                                   | Keterangan                                                                           |
+| ------------------ | ------------- | --------------------------------------- | ------------------------------------------------------------------------------------ |
+| url                | string        | Ya                                      | Harus berupa relative R2 object key (cth: `social/...`) -> `child_photos.photo_url`  |
+| caption            | string        | Ya **[FIX v4]**                         |                                                                                      |
+| visibility         | enum          | Ya                                      | `all` / `private` / `selected_only`                                                  |
+| list_visibility    | array\<UUID\> | Wajib jika `visibility="selected_only"` | tiap item `contact_id` -> insert row `photo_shares`                                  |
+| is_review_required | boolean       | Tidak (default `false`)                 |                                                                                      |
+| photo_date         | date          | Tidak                                   | `DD-MM-YYYY` (tanggal kalender lokal perangkat HP pengguna saat upload/foto diambil) |
 
 - **Response Body (201)**: `{ "id": "<child_photo_id>" }`
 - **Response Error**:
 
-| Status | Kasus                                                                    |
-| ------ | ------------------------------------------------------------------------ |
-| 422    | `caption` kosong, atau `visibility="only"` tapi `list_visibility` kosong |
-| 403    | `child_id` bukan milik user yang login                                   |
+| Status | Kasus                                                                                     |
+| ------ | ----------------------------------------------------------------------------------------- |
+| 400    | `photo_date` bukan format tanggal valid (`DD-MM-YYYY`), atau `child_id` bukan format UUID |
+| 422    | `caption` kosong, atau `visibility="selected_only"` tapi `list_visibility` kosong         |
+| 403    | `child_id` bukan milik user yang login                                                    |
 
-- **Catatan**: `visibility` diisi enum (`all`/`private`/`selected_only`). `list_visibility` (array `contact_id`) hanya dipakai & wajib diisi ketika `visibility = "selected_only"` — masing-masing di-insert sebagai row di `photo_shares`. `captions` -> `caption` (sesuai nama kolom, singular).
+- **Catatan [FIX v6]**:
+    - `visibility` diisi enum (`all`/`private`/`selected_only`). `list_visibility` (array `contact_id`) hanya dipakai & wajib diisi ketika `visibility = "selected_only"` — masing-masing di-insert sebagai row di `photo_shares`.
+    - **Mekanisme Perhitungan Streak Harian**:
+        - Backend mengambil tanggal dari `photo_date` (format `DD-MM-YYYY`). Jika field ini tidak dikirim oleh client, backend menggunakan fallback tanggal hari ini zona WIB (`utils.TodayWIB()`).
+        - Backend membandingkan tanggal tersebut dengan `children.last_streak_date`:
+            - Jika `last_streak_date` bernilai `NULL` (pertama kali), streak dimulai dari `1`.
+            - Jika selisih hari kalender (`diff`) tepat `1` hari (berturut-turut hari kemarin), nilai `streak_count` bertambah `+1`.
+            - Jika selisih hari kalender > `1` hari (streak terputus), nilai `streak_count` direset kembali menjadi `1`.
+            - Jika selisih hari kalender == `0` hari (sudah mengunggah foto sebelumnya pada hari kalender yang sama), nilai `streak_count` tetap (tidak bertambah).
+            - Kolom `children.last_streak_date` di-update ke tanggal kalender tersebut.
 
-### 48. Tambah foto (POV caregiver)
+### 48. Tambah foto (POV caregiver) [FIX v6]
 
 - **Method & Path**: `POST /children/{child_id}/photos/caregiver`
 - **Path Params**: `child_id` (UUID)
 - **Query Params**: `-` (tidak ada)
-- **Request Body**:
+- **Request Body [FIX v6]**:
 
 ```json
-{ "url": "social/<mother_profile_id>/child-1.1.jpg", "is_review_required": true }
+{
+    "url": "social/<mother_profile_id>/child-1.1.jpg",
+    "is_review_required": true,
+    "photo_date": "08-11-2026"
+}
 ```
 
-| Field              | Type    | Wajib            | Keterangan                                              |
-| ------------------ | ------- | ---------------- | ------------------------------------------------------- |
-| url                | string  | Ya               | Harus berupa relative R2 object key (cth: `social/...`) |
-| is_review_required | boolean | Ya, harus `true` | validasi server: request dari caregiver wajib `true`    |
+| Field              | Type    | Wajib            | Keterangan                                                                      |
+| ------------------ | ------- | ---------------- | ------------------------------------------------------------------------------- |
+| url                | string  | Ya               | Harus berupa relative R2 object key (cth: `social/...`)                         |
+| is_review_required | boolean | Ya, harus `true` | validasi server: request dari caregiver wajib `true`                            |
+| photo_date         | date    | Tidak            | `DD-MM-YYYY` (tanggal kalender lokal perangkat HP caregiver saat foto diunggah) |
 
 - **Response Body (201)**: `{ "id": "<child_photo_id>" }`
 - **Response Error**:
 
-| Status | Kasus                                                                           |
-| ------ | ------------------------------------------------------------------------------- |
-| 403    | `child_id` bukan target `caregiver_engagements` aktif dari caregiver yang login |
-| 422    | `is_review_required` dikirim `false`                                            |
+| Status | Kasus                                                                                     |
+| ------ | ----------------------------------------------------------------------------------------- |
+| 400    | `photo_date` bukan format tanggal valid (`DD-MM-YYYY`), atau `child_id` bukan format UUID |
+| 403    | `child_id` bukan target `caregiver_engagements` aktif dari caregiver yang login           |
+| 422    | `is_review_required` dikirim `false`                                                      |
 
-- **Catatan**: `is_review_required` wajib `true` untuk upload dari caregiver; `visibility` pakai default kolom (`private`).
+- **Catatan [FIX v6]**:
+    - `is_review_required` wajib `true` untuk upload dari caregiver; `visibility` otomatis memakai default kolom (`private`).
+    - Mengikuti aturan perhitungan streak harian yang identik dengan Endpoint 47 menggunakan tanggal kalender `photo_date` (atau fallback `utils.TodayWIB()`).
 
 ### 49. [BARU] Tambah contact/teman
 
@@ -2145,23 +2283,23 @@ Dihasilkan ketika **seluruh anak** terblokir secara klinis (`need_catatan_dokter
 { "friend_code": "A3B9K" }
 ```
 
-| Field       | Type   | Wajib | Keterangan                                                                                                                                                 |
-| ----------- | ------ | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Field       | Type   | Wajib | Keterangan                                                                                                                                                  |
+| ----------- | ------ | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | friend_code | string | Ya    | Friend Code 5 karakter unik milik mother yang ingin ditambahkan (A-Z, 2-9, tidak memuat O, I, L). Tidak sensitif terhadap case (di-normalize ke uppercase). |
 
 - **Response Body (201)**: `{ "id": "<contact_id>" }`
 - **Response Error**:
 
-| Status | Kasus                                                                                                                                       |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Status | Kasus                                                                                                                                      |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | 400    | format `friend_code` tidak valid (bukan 5 karakter atau memuat karakter terlarang) **ATAU** `friend_code` milik sendiri (self-add dicegah) |
-| 403    | requester belum memiliki mother profile                                                                                                     |
-| 404    | `friend_code` tidak ditemukan di database                                                                                                   |
-| 409    | contact sudah ada sebelumnya untuk pasangan ini                                                                                             |
+| 403    | requester belum memiliki mother profile                                                                                                    |
+| 404    | `friend_code` tidak ditemukan di database                                                                                                  |
+| 409    | contact sudah ada sebelumnya untuk pasangan ini                                                                                            |
 
-- **Catatan**: 
-  - Ini adalah **satu-satunya cara** untuk menambahkan contact/teman di sistem. Endpoint add contact langsung menggunakan `mother_profile_id` (UUID) ditiadakan.
-  - Relasi pertemanan bersifat **mutual/dua arah** — satu panggilan endpoint ini akan me-resolve `friend_code` ke UUID pemiliknya lalu otomatis insert **dua baris** (`(mother_profile_id, related_mother_profile_id)` dan sebaliknya `(related_mother_profile_id, mother_profile_id)`) supaya kedua mother langsung saling melihat satu sama lain di list contacts masing-masing (endpoint 41). Hubungan pertemanan tidak memerlukan approval (instant mutual).
+- **Catatan**:
+    - Ini adalah **satu-satunya cara** untuk menambahkan contact/teman di sistem. Endpoint add contact langsung menggunakan `mother_profile_id` (UUID) ditiadakan.
+    - Relasi pertemanan bersifat **mutual/dua arah** — satu panggilan endpoint ini akan me-resolve `friend_code` ke UUID pemiliknya lalu otomatis insert **dua baris** (`(mother_profile_id, related_mother_profile_id)` dan sebaliknya `(related_mother_profile_id, mother_profile_id)`) supaya kedua mother langsung saling melihat satu sama lain di list contacts masing-masing (endpoint 41). Hubungan pertemanan tidak memerlukan approval (instant mutual).
 
 ### 50. Edit foto
 
@@ -2349,7 +2487,7 @@ WHERE c.mother_profile_id = ?
 | :----------- | :------ | :---: | :-------------------------------------------------------------------------------------------------------------- |
 | `status`     | enum    |  Ya   | `active` (`end_date >= CURRENT_DATE`) atau `history` (`end_date < CURRENT_DATE`). Tidak ada default di handler. |
 | `child_name` | string  | Tidak | Filter exact match pada nama anak. Jika tidak dikirim, semua anak milik pengguna.                               |
-| `month`      | integer | Tidak | Rentang 1–12; filter `EXTRACT(MONTH FROM created_at)`. Tidak ada default bulan berjalan di handler.             |
+| `month`      | integer | Tidak | Rentang 1–12; filter `EXTRACT(MONTH FROM start_date)` (berdasarkan tanggal awal intervensi catatan medis).      |
 
 - **Request Body**: `-` (tidak ada)
 - **Response Body (200)**: Array ringkasan medical notes; array kosong `[]` bila tidak ada hasil.
@@ -2381,35 +2519,7 @@ WHERE c.mother_profile_id = ?
 |  403   | Pengguna tidak memiliki mother profile.                                                        |
 |  500   | Kegagalan internal saat mengambil data.                                                        |
 
-- **Catatan**: Data diurutkan `created_at DESC`. `child_name` menggunakan exact match. Filter bulan hanya memakai nomor bulan, tanpa membatasi tahun.
-
-```json
-[
-    {
-        "id": "uuid-string",
-        "child_name": "Budi Santoso",
-        "start_date": "01-01-2026",
-        "end_date": "22-07-2026",
-        "evaluation_target": "Meningkatkan berat badan 2kg dalam 3 bulan",
-        "created_at": "2025-01-15T10:30:00Z",
-        "restrictions": {
-            "prohibition_count": 3,
-            "spice_count": 2,
-            "cooking_method_count": 1
-        }
-    }
-]
-```
-
-- **Response Error**:
-
-| Status | Kasus                            |
-| ------ | -------------------------------- |
-| 400    | status harus active atau history |
-| 400    | month harus antara 1-12          |
-| 403    | bukan milik user yang login      |
-
-- **Catatan [FIX v6]**: **REMOVED**: `recommendation`, `allergy_count`, `valid_until`. **ADDED**: `start_date`, `end_date`, `evaluation_target`, `spice_count`, `cooking_method_count`. Filter `status` sekarang menggunakan `end_date` (bukan `valid_until`). `prohibition_count`, `spice_count`, `cooking_method_count` dihitung dari `medical_restrictions` berdasarkan `type` enum. **Sorting**: data diurutkan berdasarkan `created_at` DESC (terbaru dulu).
+- **Catatan [FIX v6]**: Filter `status` menggunakan `end_date`. Filter `month` mencocokkan `start_date` (`DATE`) bukan `created_at`. Sorting: data diurutkan berdasarkan `created_at DESC` (terbaru dulu).
 
 ### 57. Get riwayat medical_notes
 
@@ -2714,10 +2824,11 @@ Endpoint yang sama dengan endpoint 56; gunakan `status=history`.
 ```json
 [
     {
-        "id": "...",
-        "full_name": "...",
-        "photo_url": "...",
+        "id": "c1388147-3a13-43f9-ba8d-a417e29cb040",
+        "full_name": "Alya Santoso",
+        "photo_url": "https://pub-f0a5b9ad0ac748b999bd2def474e2b70.r2.dev/child-profile/...",
         "age": "2 tahun 3 bulan",
+        "gender": "female",
         "height_cm": 89,
         "weight_kg": 12.4,
         "kpsp_score": 8,
@@ -2733,15 +2844,21 @@ Endpoint yang sama dengan endpoint 56; gunakan `status=history`.
 ]
 ```
 
-| Field                   | Type            | Keterangan                                                  |
-| ----------------------- | --------------- | ----------------------------------------------------------- |
-| id, full_name           | UUID, string    | `children`                                                  |
-| birth_date              | date            | **[FIX v4]** `child.birth_date`                             |
-| height_cm, weight_kg    | number \| null  | dari `child_growth_reports` **terbaru** per `child_id`      |
-| kpsp_score              | integer \| null | dari `child_development_reports` **terbaru** per `child_id` |
-| protein, target_protein | integer \| null | dari `child_nutrition_reports` **terbaru** per `child_id`   |
-| streak                  | integer         | **[FIX v4]** `child.streak_days`                            |
-| status                  | string          | Status Gabungan. Lihat aturan penentuan di bawah.           |
+| Field                   | Type            | Keterangan                                                                                           |
+| ----------------------- | --------------- | ---------------------------------------------------------------------------------------------------- |
+| id, full_name           | UUID, string    | Data profil anak dari tabel `children`                                                               |
+| photo_url               | string \| null  | Presigned GET URL foto anak                                                                          |
+| age                     | string          | Format teks usia anak (dihitung on-the-fly dari `birth_date` ke hari ini, contoh: "2 tahun 3 bulan") |
+| gender                  | enum            | `male` / `female`                                                                                    |
+| height_cm, weight_kg    | number \| null  | dari `child_growth_reports` **terbaru** per `child_id`                                               |
+| kpsp_score              | integer \| null | Skor KPSP dari `child_development_reports` **terbaru** per `child_id`                                |
+| kpsp_answers_count      | integer \| null | Jumlah soal KPSP yang telah dijawab                                                                  |
+| protein, target_protein | number \| null  | Konsumsi & target protein harian dari `child_nutrition_reports` **terbaru** per `child_id`           |
+| streak                  | integer         | Jumlah hari berturut-turut upload foto. Divalidasi terhadap hari ini zona WIB (lihat Catatan).       |
+| status_growth           | string          | Status pertumbuhan antropometri (Normal, Berisiko, dll)                                              |
+| status_development      | string          | Status skrining KPSP (Sesuai, Meragukan, Penyimpangan)                                               |
+| status_nutrition        | string          | Status evaluasi gizi (Normal, Kurang Optimal, Berisiko, Sangat Buruk)                                |
+| status                  | string          | Status Gabungan. Lihat aturan penentuan di bawah.                                                    |
 
 **Aturan Penentuan Status Gabungan (Tumbuh, Kembang, Nutrisi):**
 Berdasarkan parameter warna dari ketiga status (Hijau = Normal/Sesuai/Baik, Kuning = Berisiko/Meragukan/Kurang Optimal, Merah = Sangat Buruk/Penyimpangan):
@@ -2760,7 +2877,9 @@ Berdasarkan parameter warna dari ketiga status (Hijau = Normal/Sesuai/Baik, Kuni
 | ------ | ----------------------------------------------- |
 | 403    | `mother_profile_id` bukan milik user yang login |
 
-- **Catatan [FIX]**: `height_cm`/`weight_kg` diambil dari `child_growth_reports` **terbaru**, `kpsp_score` dari `child_development_reports` **terbaru**, `protein` (+`target_protein`) dari `child_nutrition_reports` **terbaru** — masing-masing per `child_id` (dokumentasi lama tidak menyebut "terbaru" secara eksplisit padahal relasinya 1:N).
+- **Catatan [FIX v6]**:
+    - `height_cm`/`weight_kg` diambil dari `child_growth_reports` **terbaru**, `kpsp_score` dari `child_development_reports` **terbaru**, `protein` (+`target_protein`) dari `child_nutrition_reports` **terbaru**.
+    - **Validasi Streak Dinamis**: Nilai `streak` dihitung secara aman terhadap tanggal hari ini zona WIB (`utils.TodayWIB()`). Jika tanggal foto terakhir (`children.last_streak_date`) sudah lewat lebih dari 1 hari kalender sebelum hari ini, nilai `streak` yang dikembalikan adalah `0` (streak terputus). Hal ini memastikan tampilan dashboard selalu konsisten bagi pengguna di seluruh zona waktu Indonesia.
 
 ---
 
@@ -2957,76 +3076,76 @@ Berdasarkan parameter warna dari ketiga status (Hijau = Normal/Sesuai/Baik, Kuni
 
 ## Ringkasan Semua Endpoint (1-69)
 
-| #   | Modul                    | Method & Path                                                              | Ringkasan                                                            |
-| --- | ------------------------ | -------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| 1   | Auth & User Profile      | `PATCH /user`                                                              | Update profil user                                                   |
-| 2   | Auth & User Profile      | `DELETE /user`                                                             | Hapus user (soft delete)                                             |
-| 3   | Auth & User Profile      | `GET /user`                                                                | [BARU] Get profil user sendiri                                       |
-| 4   | Auth & User Profile      | `POST /mother-profiles`                                                    | [BARU] Daftar sebagai mother (pilih role)                            |
-| 5   | Auth & User Profile      | `POST /caregiver-profiles`                                                 | [BARU] Daftar sebagai caregiver (pilih role)                         |
-| 6   | Auth & User Profile      | `GET /mother-profiles`                                                     | [BARU] Get profil mother sendiri                                     |
-| 7   | Child Profile            | `POST /children`                                                           | Tambah profil anak                                                   |
-| 8   | Child Profile            | `PATCH /children/{child_id}`                                               | Update profil anak                                                   |
-| 9   | Child Profile            | `DELETE /children/{child_id}`                                              | [BARU] Hapus profil anak (soft delete)                               |
-| 10  | Child Profile            | `GET /children/{child_id}`                                                 | [BARU] Get detail profil anak                                        |
-| 11  | Child Profile            | `GET /children`                                                            | [BARU] Get list anak milik mother (ringan)                           |
-| 12  | Child Profile            | `GET /children/{child_id}/simple`                                          | [BARU] Get profil anak (ringan)                                      |
-| 13  | Child Growth             | `GET /children/{child_id}/growth-reports/latest`                           | Get child_growth_reports terbaru                                     |
-| 14  | Child Growth             | `GET /children/{child_id}/growth-analyses`                                 | Get child_growth_analyses (filter age-range & analysis_type) [FIX]   |
-| 15  | Child Growth             | `GET /children/{child_id}/growth-reports`                                  | Get riwayat child_growth_reports                                     |
-| 16  | Child Growth             | `POST /children/{child_id}/growth-reports`                                 | Tambah child_growth_reports                                          |
-| 17  | Child Growth             | `PATCH /growth-reports/{child_growth_report_id}`                           | [BARU] Edit child_growth_reports                                     |
-| 18  | Child Growth             | `DELETE /growth-reports/{child_growth_report_id}`                          | [BARU] Hapus child_growth_reports                                    |
-| 19  | Child Development (KPSP) | `GET /children/{child_id}/development-reports/latest`                      | Get child_development_reports terbaru + 4 domain                     |
-| 20  | Child Development (KPSP) | `GET /children/{child_id}/development-reports`                             | Get riwayat asesmen KPSP                                             |
-| 21  | Child Development (KPSP) | `GET /development-reports/{child_development_report_id}`                   | Get detail hasil asesmen KPSP                                        |
-| 22  | Child Development (KPSP) | `GET /assessment-kpsp-questions`                                           | Get pertanyaan assessment_kpsp_questions                             |
-| 23  | Child Development (KPSP) | `POST /children/{child_id}/development-reports`                            | Simpan hasil asesmen KPSP (create)                                   |
-| 24  | Child Development (KPSP) | `PATCH /development-reports/{child_development_report_id}`                 | Update hasil asesmen KPSP terbaru                                    |
-| 25  | Child Development (KPSP) | `GET /checklist-milestone-tasks`                                           | Get checklist_milestone_tasks                                        |
-| 26  | Child Development (KPSP) | `GET /children/{child_id}/development-reports/{report_id}/recommendations` | Get rekomendasi aksi KPSP berdasarkan hasil asesmen                  |
-| 27  | Child Development (KPSP) | `PATCH /children/{child_id}/checklist-milestone-progress`                  | Tandai checklist milestone (Sync / UPSERT)                           |
-| 28  | Child Development (KPSP) | `DELETE /development-reports/{child_development_report_id}`                | [BARU] Hapus development-report (salah input)                        |
-| 29  | Child Nutrition          | `GET /children/{child_id}/nutrition/today`                                 | Get nutrition report + menu hari ini + shopping list (POV mother)    |
-| 30  | Child Nutrition          | `POST /children/{child_id}/nutrition/reuse-recipe`                         | Reuse Recipe (Tukar Menu dengan Hari Lalu)                           |
-| 31  | Child Nutrition          | `PATCH /recipes/{recipe_id}/complete`                                      | Update status selesai recipe                                         |
-| 32  | Child Nutrition          | `PATCH /recipes/{recipe_id}/bookmark`                                      | [BARU] Update bookmark recipe                                        |
-| 33  | Child Nutrition          | `GET /recipes/{recipe_id}`                                                 | Get detail recipe                                                    |
-| 34  | Child Nutrition          | `PATCH /recipes/{recipe_id}/main-ingredients/{main_ingredient_id}`         | Tukar prioritas main_ingredients                                     |
-| 35  | Child Nutrition          | `GET /children/{child_id}/recipes/bookmarked`                              | Get bookmark menu                                                    |
-| 36  | Child Nutrition          | `GET /children/{child_id}/nutrition-reports`                               | [BARU] Get riwayat nutrition report per bulan                        |
-| 37  | Child Nutrition          | `GET /menu/daily-shop`                                                     | [BARU] Get list ingredient untuk daily shop (POV Mother & Caregiver) |
-| 38  | Child Nutrition          | `GET /children/{child_id}/nutrition-reports/today/shopping`                | [BARU] Get menu hari ini + shopping list (POV caregiver)             |
-| 39  | Child Nutrition          | `POST /menu/generate/from-child`                                           | [BARU] Generate menu dari AI (Food Engine)                           |
-| 40  | Child Nutrition          | `GET /children/{child_id}/nutrition-reports/{report_id}`                   | [BARU] Get report menu by ID                                         |
-| 41  | Photos & Contacts        | `GET /mother-profiles/contacts`                                            | Get list teman (contacts)                                            |
-| 42  | Photos & Contacts        | `DELETE /contacts/{contact_id}`                                            | Hapus teman                                                          |
-| 43  | Photos & Contacts        | `GET /mother-profiles/child-photos`                                        | Get semua foto anak milik mother                                     |
-| 44  | Photos & Contacts        | `GET /contacts/{contact_id}/child-photos`                                  | Get foto anak dari suatu contact                                     |
-| 45  | Photos & Contacts        | `GET /mother-profiles/child-photos/all`                                    | Get semua foto (gabungan 39+40)                                      |
-| 46  | Photos & Contacts        | `GET /child-photos/{child_photo_id}`                                       | Get detail foto                                                      |
-| 47  | Photos & Contacts        | `POST /children/{child_id}/photos`                                         | Tambah foto (POV mother)                                             |
-| 48  | Photos & Contacts        | `POST /children/{child_id}/photos`                                         | Tambah foto (POV caregiver)                                          |
-| 49  | Photos & Contacts        | `POST /mother-profiles/contacts`                                           | [BARU] Tambah contact/teman via friend code                          |
-| 50  | Photos & Contacts        | `PATCH /child-photos/{child_photo_id}`                                     | [BARU] Edit foto                                                     |
-| 51  | Photos & Contacts        | `DELETE /child-photos/{child_photo_id}`                                    | [BARU] Hapus foto                                                    |
-| 52  | Caregiver                | `GET /mother-profiles/caregiver-engagements`                               | Get list akses caregiver (POV mother)                                |
-| 53  | Caregiver                | `GET /mother-profiles/caregiver-engagements/revoked`                       | [BARU] Get riwayat akses caregiver yang sudah dicabut (POV mother)   |
-| 54  | Caregiver                | `DELETE /caregiver-engagements/{caregiver_engagement_id}`                  | Hapus akses caregiver                                                |
-| 55  | Caregiver                | `GET /caregiver-profiles`                                                  | Get profil caregiver [FIX]                                           |
-| 56  | Medical                  | `GET /mother-profiles/medical-notes`                                       | Get list medical_notes aktif per anak [FIX]                          |
-| 57  | Medical                  | `GET /mother-profiles/medical-notes`                                       | Get riwayat medical_notes (sudah tidak aktif) [FIX]                  |
-| 58  | Medical                  | `GET /medical-notes/{medical_note_id}`                                     | Get rincian medical_notes                                            |
-| 59  | Medical                  | `POST /medical-notes`                                                      | Tambah catatan dokter                                                |
-| 60  | Medical                  | `PATCH /medical-notes/{medical_note_id}`                                   | [BARU] Edit catatan dokter                                           |
-| 61  | Medical                  | `DELETE /medical-notes/{medical_note_id}`                                  | [BARU] Hapus catatan dokter                                          |
-| 62  | Notification             | `GET /notifications`                                                       | Get seluruh notifikasi [FIX]                                         |
-| 63  | Notification             | `GET /notifications/latest`                                                | Get notifikasi terbaru                                               |
-| 64  | Dashboard (gabungan)     | `GET /dashboard/children`                                                  | Get seluruh anak + tinggi, berat, skor KPSP, protein                 |
-| 65  | Checkin                  | `POST /checkin/generate`                                                   | Generate Checkin QR Token (POV Ibu)                                  |
-| 66  | Checkin                  | `POST /checkin/validate`                                                   | Validate Checkin QR (POV Caregiver)                                  |
-| 67  | Images                   | `POST /images/presign-upload`                                              | [BARU] Dapatkan URL Presign untuk Upload Gambar ke R2                |
-| 68  | Meal Alarm               | `GET /profile/alarms`                                                      | [BARU] Get daftar 5 alarm makan ibu                                  |
-| 69  | Meal Alarm               | `PATCH /profile/alarms/{meal_time}`                                        | [BARU] Toggle status on/off alarm makan                              |
+| #   | Modul                    | Method & Path                                                                  | Ringkasan                                                                     |
+| --- | ------------------------ | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| 1   | Auth & User Profile      | `PATCH /user`                                                                  | Update profil user                                                            |
+| 2   | Auth & User Profile      | `DELETE /user`                                                                 | Hapus user (soft delete)                                                      |
+| 3   | Auth & User Profile      | `GET /user`                                                                    | [BARU] Get profil user sendiri                                                |
+| 4   | Auth & User Profile      | `POST /mother-profiles`                                                        | [BARU] Daftar sebagai mother (pilih role)                                     |
+| 5   | Auth & User Profile      | `POST /caregiver-profiles`                                                     | [BARU] Daftar sebagai caregiver (pilih role)                                  |
+| 6   | Auth & User Profile      | `GET /mother-profiles`                                                         | [BARU] Get profil mother sendiri (termasuk friend_code)                       |
+| 7   | Child Profile            | `POST /children`                                                               | Tambah profil anak + data pertumbuhan awal [FIX v6]                           |
+| 8   | Child Profile            | `PATCH /children/{child_id}`                                                   | Update profil anak                                                            |
+| 9   | Child Profile            | `DELETE /children/{child_id}`                                                  | [BARU] Hapus profil anak (soft delete)                                        |
+| 10  | Child Profile            | `GET /children/{child_id}/profile`                                             | [BARU] Get detail profil anak                                                 |
+| 11  | Child Profile            | `GET /children`                                                                | [BARU] Get list anak milik mother (ringan)                                    |
+| 12  | Child Profile            | `GET /children/{child_id}`                                                     | [BARU] Get profil anak (ringan)                                               |
+| 13  | Child Growth             | `GET /children/{child_id}/growth-reports/latest`                               | Get child_growth_reports terbaru                                              |
+| 14  | Child Growth             | `GET /children/{child_id}/growth-analyses`                                     | Get child_growth_analyses (filter age-range & analysis_type) [FIX]            |
+| 15  | Child Growth             | `GET /children/{child_id}/growth-reports`                                      | Get riwayat child_growth_reports                                              |
+| 16  | Child Growth             | `POST /children/{child_id}/growth-reports`                                     | Tambah child_growth_reports                                                   |
+| 17  | Child Growth             | `PATCH /growth-reports/{child_growth_report_id}`                               | [BARU] Edit child_growth_reports                                              |
+| 18  | Child Growth             | `DELETE /growth-reports/{child_growth_report_id}`                              | [BARU] Hapus child_growth_reports                                             |
+| 19  | Child Development (KPSP) | `GET /children/{child_id}/development-reports/latest`                          | Get child_development_reports terbaru + 4 domain                              |
+| 20  | Child Development (KPSP) | `GET /children/{child_id}/development-reports`                                 | Get riwayat asesmen KPSP                                                      |
+| 21  | Child Development (KPSP) | `GET /development-reports/{child_development_report_id}`                       | Get detail hasil asesmen KPSP                                                 |
+| 22  | Child Development (KPSP) | `GET /assessment-kpsp-questions`                                               | Get pertanyaan assessment_kpsp_questions                                      |
+| 23  | Child Development (KPSP) | `POST /children/{child_id}/development-reports`                                | Simpan hasil asesmen KPSP (create)                                            |
+| 24  | Child Development (KPSP) | `PATCH /children/{child_id}/development-reports/{child_development_report_id}` | Update hasil asesmen KPSP terbaru                                             |
+| 25  | Child Development (KPSP) | `GET /checklist-milestone-tasks`                                               | Get checklist_milestone_tasks                                                 |
+| 26  | Child Development (KPSP) | `GET /children/{child_id}/development-reports/{report_id}/recommendations`     | Get rekomendasi aksi KPSP berdasarkan hasil asesmen                           |
+| 27  | Child Development (KPSP) | `PATCH /children/{child_id}/checklist-milestone-progress`                      | Tandai checklist milestone (Sync / UPSERT)                                    |
+| 28  | Child Development (KPSP) | `DELETE /development-reports/{child_development_report_id}`                    | [BARU] Hapus development-report (salah input)                                 |
+| 29  | Child Nutrition          | `GET /children/{child_id}/nutrition/today`                                     | Get nutrition report + menu hari ini + shopping list (POV mother)             |
+| 30  | Child Nutrition          | `POST /children/{child_id}/nutrition/reuse-recipe`                             | Reuse Recipe (Tukar Menu dengan Hari Lalu)                                    |
+| 31  | Child Nutrition          | `PATCH /recipes/{recipe_id}/complete`                                          | Update status selesai recipe                                                  |
+| 32  | Child Nutrition          | `PATCH /recipes/{recipe_id}/bookmark`                                          | [BARU] Update bookmark recipe                                                 |
+| 33  | Child Nutrition          | `GET /recipes/{recipe_id}`                                                     | Get detail recipe                                                             |
+| 34  | Child Nutrition          | `PATCH /recipes/main-ingredients/priority`                                     | Tukar prioritas main_ingredients [FIX v6]                                     |
+| 35  | Child Nutrition          | `GET /children/{child_id}/recipes/bookmarked`                                  | Get bookmark menu                                                             |
+| 36  | Child Nutrition          | `GET /children/{child_id}/nutrition-reports`                                   | [BARU] Get riwayat nutrition report per bulan [FIX v6]                        |
+| 37  | Child Nutrition          | `GET /menu/daily-shop`                                                         | [BARU] Get list ingredient untuk daily shop (POV Mother & Caregiver)          |
+| 38  | Child Nutrition          | `GET /children/{child_id}/nutrition-reports/today/shopping`                    | [BARU] Get menu hari ini + shopping list (POV caregiver)                      |
+| 39  | Child Nutrition          | `POST /menu/generate/from-child`                                               | [BARU] Generate menu dari AI Food Engine (opsional start_date) [FIX v6]       |
+| 40  | Child Nutrition          | `GET /children/{child_id}/nutrition-reports/{report_id}`                       | [BARU] Get report menu by ID                                                  |
+| 41  | Photos & Contacts        | `GET /mother-profiles/contacts`                                                | Get list teman (contacts)                                                     |
+| 42  | Photos & Contacts        | `DELETE /contacts/{contact_id}`                                                | Hapus teman                                                                   |
+| 43  | Photos & Contacts        | `GET /mother-profiles/child-photos`                                            | Get foto anak milik mother (Timeline harian / Carousel / All) [FIX v6]        |
+| 44  | Photos & Contacts        | `GET /contacts/{contact_id}/child-photos`                                      | Get foto anak dari suatu contact                                              |
+| 45  | Photos & Contacts        | `GET /mother-profiles/child-photos/all`                                        | Get semua foto (gabungan 39+40)                                               |
+| 46  | Photos & Contacts        | `GET /child-photos/{child_photo_id}`                                           | Get detail foto                                                               |
+| 47  | Photos & Contacts        | `POST /children/{child_id}/photos/mother`                                      | Tambah foto (POV mother, streak photo_date) [FIX v6]                          |
+| 48  | Photos & Contacts        | `POST /children/{child_id}/photos/caregiver`                                   | Tambah foto (POV caregiver, streak photo_date) [FIX v6]                       |
+| 49  | Photos & Contacts        | `POST /mother-profiles/contacts`                                               | [BARU] Tambah contact/teman via friend code                                   |
+| 50  | Photos & Contacts        | `PATCH /children/{child_id}/photos/{child_photo_id}`                           | [BARU] Edit foto                                                              |
+| 51  | Photos & Contacts        | `DELETE /child-photos/{child_photo_id}`                                        | [BARU] Hapus foto                                                             |
+| 52  | Caregiver                | `GET /mother-profiles/caregiver-engagements`                                   | Get list akses caregiver (POV mother)                                         |
+| 53  | Caregiver                | `GET /mother-profiles/caregiver-engagements/revoked`                           | [BARU] Get riwayat akses caregiver yang sudah dicabut (POV mother)            |
+| 54  | Caregiver                | `DELETE /caregiver-engagements/{caregiver_engagement_id}`                      | Hapus akses caregiver                                                         |
+| 55  | Caregiver                | `GET /caregiver-profiles`                                                      | Get profil caregiver [FIX]                                                    |
+| 56  | Medical                  | `GET /medical-notes`                                                           | Get list medical_notes aktif per anak (filter month pada start_date) [FIX v6] |
+| 57  | Medical                  | `GET /medical-notes`                                                           | Get riwayat medical_notes [FIX v6]                                            |
+| 58  | Medical                  | `GET /medical-notes/{medical_note_id}`                                         | Get rincian medical_notes                                                     |
+| 59  | Medical                  | `POST /medical-notes`                                                          | Tambah catatan dokter                                                         |
+| 60  | Medical                  | `PATCH /medical-notes/{medical_note_id}`                                       | [BARU] Edit catatan dokter                                                    |
+| 61  | Medical                  | `DELETE /medical-notes/{medical_note_id}`                                      | [BARU] Hapus catatan dokter                                                   |
+| 62  | Notification             | `GET /notifications`                                                           | Get seluruh notifikasi [FIX]                                                  |
+| 63  | Notification             | `GET /notifications/latest`                                                    | Get notifikasi terbaru                                                        |
+| 64  | Dashboard (gabungan)     | `GET /dashboard/children`                                                      | Get seluruh anak + pertumbuhan, KPSP, gizi & streak valid [FIX v6]            |
+| 65  | Checkin                  | `POST /checkin/generate`                                                       | Generate Checkin QR Token (POV Ibu)                                           |
+| 66  | Checkin                  | `POST /checkin/validate`                                                       | Validate Checkin QR (POV Caregiver)                                           |
+| 67  | Images                   | `POST /images/presign-upload`                                                  | [BARU] Dapatkan URL Presign untuk Upload Gambar ke R2                         |
+| 68  | Meal Alarm               | `GET /profile/alarms`                                                          | [BARU] Get daftar 5 alarm makan ibu                                           |
+| 69  | Meal Alarm               | `PATCH /profile/alarms/{meal_time}`                                            | [BARU] Toggle status on/off alarm makan                                       |
 
 ---

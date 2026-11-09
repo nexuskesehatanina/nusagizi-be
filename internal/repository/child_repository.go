@@ -32,7 +32,7 @@ func (r *ChildRepository) Create(ctx context.Context, motherProfileID uuid.UUID,
 	if err != nil {
 		return uuid.Nil, err
 	}
-	defer tx.Rollback(ctx) // no-op if already committed
+	defer tx.Rollback(ctx)
 
 	// insert main child row
 	birthDate, err := time.Parse(models.DateLayout, input.BirthDate)
@@ -64,6 +64,18 @@ func (r *ChildRepository) Create(ctx context.Context, motherProfileID uuid.UUID,
 	).Scan(&childID); err != nil {
 		return uuid.Nil, err
 	}
+
+	measuredAt, err := time.Parse(models.DateLayout, input.MeasuredAt)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("invalid measured_at: %w", err)
+	}
+	growthQuery := `
+		INSERT INTO child_growth_reports (child_id, measured_at, weight_kg, height_cm, head_circumference_cm)
+		VALUES ($1, $2, $3, $4, $5)`
+	if _, err := tx.Exec(ctx, growthQuery, childID, measuredAt, input.WeightKg, input.HeightCm, input.HeadCircumferenceCm); err != nil {
+		return uuid.Nil, err
+	}
+
 	// Insert allergy sub-profiles
 	if input.Allergies != nil {
 		var query string = `
@@ -402,6 +414,23 @@ func (r *ChildRepository) GetMotherProfileID(ctx context.Context, childID uuid.U
 		return uuid.Nil, ErrNotFound
 	}
 	return motherProfileID, err
+}
+
+// GetBirthDate returns the birth date of an active child.
+func (r *ChildRepository) GetBirthDate(ctx context.Context, childID uuid.UUID) (time.Time, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	var birthDate time.Time
+	err := r.pool.QueryRow(ctx, `
+		SELECT birth_date
+		FROM children
+		WHERE id = $1 AND deleted_at IS NULL
+	`, childID).Scan(&birthDate)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return time.Time{}, ErrNotFound
+	}
+	return birthDate, err
 }
 
 // GetByID returns full child detail with all sub-profiles assembled.
