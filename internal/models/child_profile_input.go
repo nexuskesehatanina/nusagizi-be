@@ -15,16 +15,20 @@ type Allergies struct {
 
 // CreateChildInput is the request body
 type CreateChildInput struct {
-	FullName         string     `json:"full_name" binding:"required,max=150"`
-	BirthDate        string     `json:"birth_date" binding:"required"` // DD-MM-YYYY
-	Gender           string     `json:"gender" binding:"required,oneof=male female"`
-	PhotoURL         *string    `json:"photo_url"`
-	Allergies        *Allergies `json:"allergies"`
-	ChronicDiseases  []string   `json:"chronic_diseases"`
-	Diets            []string   `json:"diets"`
-	FavoriteFoods    []string   `json:"favorite_foods"`
-	FavoriteTextures []string   `json:"favorite_textures"`
-	Notes            *string    `json:"notes"`
+	FullName            string     `json:"full_name" binding:"required,max=150"`
+	BirthDate           string     `json:"birth_date" binding:"required"` // DD-MM-YYYY
+	Gender              string     `json:"gender" binding:"required,oneof=male female"`
+	PhotoURL            *string    `json:"photo_url"`
+	HeightCm            *float64   `json:"height_cm"`
+	WeightKg            *float64   `json:"weight_kg"`
+	HeadCircumferenceCm *float64   `json:"head_circumference_cm"`
+	MeasuredAt          string     `json:"measured_at" binding:"required"` // DD-MM-YYYY
+	Allergies           *Allergies `json:"allergies"`
+	ChronicDiseases     []string   `json:"chronic_diseases"`
+	Diets               []string   `json:"diets"`
+	FavoriteFoods       []string   `json:"favorite_foods"`
+	FavoriteTextures    []string   `json:"favorite_textures"`
+	Notes               *string    `json:"notes"`
 }
 
 // UpdateChildInput is the request body

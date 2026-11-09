@@ -1,7 +1,6 @@
 package utils
 
 import (
-	"context"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -9,56 +8,9 @@ import (
 
 	"nusagizi_be/internal/models/medical"
 	"nusagizi_be/internal/models/menu"
-	"nusagizi_be/internal/repository"
 
 	"github.com/google/uuid"
 )
-
-func buildAIChildProfile(ctx context.Context, childRepo *repository.ChildRepository, childID uuid.UUID) (*menu.FoodEnginePayloadChild, error) {
-	motherProfileID, err := childRepo.GetMotherProfileID(ctx, childID)
-	if err != nil {
-		return nil, err
-	}
-	children, err := childRepo.FetchChildren(ctx, motherProfileID)
-	if err != nil {
-		return nil, err
-	}
-	childIDs := make([]uuid.UUID, len(children))
-	for i := range children {
-		childIDs[i] = children[i].ID
-	}
-	allergies, err := childRepo.FetchAllergies(ctx, childIDs)
-	if err != nil {
-		return nil, err
-	}
-	growth, err := childRepo.FetchGrowthHistory(ctx, childIDs)
-	if err != nil {
-		return nil, err
-	}
-	for _, child := range children {
-		if child.ID != childID {
-			continue
-		}
-		sex := strings.ToLower(child.Sex)
-		if sex == "male" || sex == "boy" || sex == "boys" || sex == "l" {
-			sex = "boys"
-		} else {
-			sex = "girls"
-		}
-		profile := &menu.FoodEnginePayloadChild{ID: child.ID.String(), Sex: sex, UsiaBulan: CalculateAgeInMonths(child.BirthDate, time.Now()), PreferensiHarga: "seimbang", Alergi: allergies[childID], RiwayatBerat: [][]any{}, Kondisi: []menu.FoodEnginePayloadKondisi{}}
-		if profile.Alergi == nil {
-			profile.Alergi = []string{}
-		}
-		if points := growth[childID]; len(points) > 0 {
-			profile.BeratKg, profile.PanjangCm, profile.LingkarKepalaCm = points[0].WeightKg, points[0].HeightCm, points[0].HeadCircCm
-			for _, point := range points {
-				profile.RiwayatBerat = append(profile.RiwayatBerat, []any{CalculateAgeInMonths(child.BirthDate, point.MeasurementDate), point.WeightKg})
-			}
-		}
-		return profile, nil
-	}
-	return nil, fmt.Errorf("%w: child profile not found", repository.ErrNotFound)
-}
 
 func MapMedicalDetailToAIInput(detail *medical.MedicalNoteDetailResponse) menu.FoodEngineCatatanDokterInput {
 	var cal, pro, fat, car float64

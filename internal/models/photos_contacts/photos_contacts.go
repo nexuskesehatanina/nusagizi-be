@@ -33,6 +33,7 @@ type CreatePhotoInput struct {
 	Visibility       string      `json:"visibility"`
 	ListVisibility   []uuid.UUID `json:"list_visibility"`
 	IsReviewRequired bool        `json:"is_review_required"`
+	PhotoDate        *string     `json:"photo_date"` // DD-MM-YYYY (optional)
 }
 
 // UpdatePhotoInput is the payload for editing an existing photo.

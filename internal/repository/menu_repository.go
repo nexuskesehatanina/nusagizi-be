@@ -506,14 +506,14 @@ func (r *MenuRepository) SaveMultiDayBlockerStatus(ctx context.Context, childSta
 // insertRecipeDetails inserts the "sesi" ingredients and their substitutes for a recipe.
 func insertRecipeDetails(ctx context.Context, tx pgx.Tx, recipeID uuid.UUID, bahan []menu.FoodEngineBahan, panduan menu.FoodEnginePanduanMasak) error {
 	const queryPriority = `
-		INSERT INTO main_ingredients (recipe_id, ingredient_id, unit, slot, priority)
-		VALUES ($1, $2, $3, $4, $5)`
+		INSERT INTO main_ingredients (recipe_id, ingredient_id, unit, slot, priority, gram_mentah, gram_matang)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)`
 
 	seenIngredientIDs := make(map[string]struct{})
 	for _, b := range bahan {
 		priority := 1
 		if _, seen := seenIngredientIDs[b.Kode]; !seen {
-			if _, err := tx.Exec(ctx, queryPriority, recipeID, b.Kode, b.Satuan, b.Slot, priority); err != nil {
+			if _, err := tx.Exec(ctx, queryPriority, recipeID, b.Kode, b.Satuan, b.Slot, priority, b.GramMentah, b.GramMatang); err != nil {
 				return fmt.Errorf("failed to insert main ingredient %s: %w", b.Kode, err)
 			}
 			seenIngredientIDs[b.Kode] = struct{}{}
@@ -524,7 +524,7 @@ func insertRecipeDetails(ctx context.Context, tx pgx.Tx, recipeID uuid.UUID, bah
 			if _, seen := seenIngredientIDs[p.Kode]; seen {
 				continue
 			}
-			if _, err := tx.Exec(ctx, queryPriority, recipeID, p.Kode, p.Satuan, b.Slot, priority); err != nil {
+			if _, err := tx.Exec(ctx, queryPriority, recipeID, p.Kode, p.Satuan, b.Slot, priority, p.GramMentah, p.GramMatang); err != nil {
 				return fmt.Errorf("failed to insert substitute ingredient %s: %w", p.Kode, err)
 			}
 			seenIngredientIDs[p.Kode] = struct{}{}
@@ -556,14 +556,14 @@ func insertRecipeDetails(ctx context.Context, tx pgx.Tx, recipeID uuid.UUID, bah
 // insertSelinganDetails inserts the "selingan" ingredients and their substitutes for a recipe.
 func insertSelinganDetails(ctx context.Context, tx pgx.Tx, recipeID uuid.UUID, bahan []menu.FoodEngineBahan, langkah []string) error {
 	const queryPriority = `
-		INSERT INTO main_ingredients (recipe_id, ingredient_id, unit, slot, priority)
-		VALUES ($1, $2, $3, $4, $5)`
+		INSERT INTO main_ingredients (recipe_id, ingredient_id, unit, slot, priority, gram_mentah, gram_matang)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)`
 
 	seenIngredientIDs := make(map[string]struct{})
 	for _, b := range bahan {
 		priority := 1
 		if _, seen := seenIngredientIDs[b.Kode]; !seen {
-			if _, err := tx.Exec(ctx, queryPriority, recipeID, b.Kode, b.Satuan, b.Slot, priority); err != nil {
+			if _, err := tx.Exec(ctx, queryPriority, recipeID, b.Kode, b.Satuan, b.Slot, priority, b.GramMentah, b.GramMatang); err != nil {
 				return fmt.Errorf("failed to insert main ingredient %s: %w", b.Kode, err)
 			}
 			seenIngredientIDs[b.Kode] = struct{}{}
@@ -574,7 +574,7 @@ func insertSelinganDetails(ctx context.Context, tx pgx.Tx, recipeID uuid.UUID, b
 			if _, seen := seenIngredientIDs[p.Kode]; seen {
 				continue
 			}
-			if _, err := tx.Exec(ctx, queryPriority, recipeID, p.Kode, p.Satuan, b.Slot, priority); err != nil {
+			if _, err := tx.Exec(ctx, queryPriority, recipeID, p.Kode, p.Satuan, b.Slot, priority, p.GramMentah, p.GramMatang); err != nil {
 				return fmt.Errorf("failed to insert substitute ingredient %s: %w", p.Kode, err)
 			}
 			seenIngredientIDs[p.Kode] = struct{}{}

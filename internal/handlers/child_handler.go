@@ -7,7 +7,6 @@ import (
 	"nusagizi_be/internal/models"
 	"nusagizi_be/internal/repository"
 	"nusagizi_be/internal/services"
-	"nusagizi_be/internal/utils"
 
 	"strings"
 	"time"
@@ -17,12 +16,11 @@ import (
 )
 
 type ChildHandler struct {
-	service     *services.ChildService
-	menuService *services.MenuService
+	service *services.ChildService
 }
 
-func NewChildHandler(service *services.ChildService, menuService *services.MenuService) *ChildHandler {
-	return &ChildHandler{service: service, menuService: menuService}
+func NewChildHandler(service *services.ChildService) *ChildHandler {
+	return &ChildHandler{service: service}
 }
 
 // CreateChildProfile (Endpoint: 7)
@@ -58,6 +56,43 @@ func (h *ChildHandler) CreateChildProfile(c *gin.Context) {
 		return
 	}
 
+	// Validate growth fields
+	if input.HeightCm == nil {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{"code": "UNPROCESSABLE_ENTITY", "message": "height_cm is required"}})
+		return
+	}
+	if *input.HeightCm <= 0 {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{"code": "UNPROCESSABLE_ENTITY", "message": "height_cm must be > 0"}})
+		return
+	}
+
+	if input.WeightKg == nil {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{"code": "UNPROCESSABLE_ENTITY", "message": "weight_kg is required"}})
+		return
+	}
+	if *input.WeightKg <= 0 {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{"code": "UNPROCESSABLE_ENTITY", "message": "weight_kg must be > 0"}})
+		return
+	}
+
+	if input.HeadCircumferenceCm == nil {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{"code": "UNPROCESSABLE_ENTITY", "message": "head_circumference_cm is required"}})
+		return
+	}
+	if *input.HeadCircumferenceCm <= 0 {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{"code": "UNPROCESSABLE_ENTITY", "message": "head_circumference_cm must be > 0"}})
+		return
+	}
+
+	if strings.TrimSpace(input.MeasuredAt) == "" {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{"code": "UNPROCESSABLE_ENTITY", "message": "measured_at is required"}})
+		return
+	}
+	if _, err := time.Parse(models.DateLayout, input.MeasuredAt); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "invalid measured_at format, must be DD-MM-YYYY"}})
+		return
+	}
+
 	childID, err := h.service.CreateChild(c.Request.Context(), requester.ID, &input)
 	if err != nil {
 		switch {
@@ -68,18 +103,6 @@ func (h *ChildHandler) CreateChildProfile(c *gin.Context) {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "INTERNAL_ERROR", "message": "internal server error"}})
 		}
 		return
-	}
-
-	// Generate the initial menu synchronously after creating the child profile.
-	if h.menuService != nil {
-		startDate := utils.TodayWIB()
-		if _, err := h.menuService.GenerateFromChild(c.Request.Context(), requester.ID, startDate); err != nil {
-			slog.ErrorContext(c.Request.Context(), "initial menu generation failed after child creation",
-				"user_id", requester.ID,
-				"child_id", childID,
-				"error", err,
-			)
-		}
 	}
 
 	c.JSON(http.StatusCreated, gin.H{"id": childID})

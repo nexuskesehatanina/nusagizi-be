@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"nusagizi_be/internal/models/photos_contacts"
+	"nusagizi_be/internal/utils"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -167,15 +168,13 @@ func (r *PhotosContactsRepository) GetMotherChildPhotos(ctx context.Context, mot
 		ORDER BY p.created_at DESC
 	`
 
-	// motherChildDailyPhotoQuery returns one photo per day (the latest that
-	// day) for a single child — used for daily/timeline views.
-	motherChildDailyPhotoQuery := `
-		SELECT DISTINCT ON (DATE(p.created_at AT TIME ZONE 'UTC'))
-			p.id, p.child_id, p.photo_url, p.is_review_required, p.created_at, p.updated_at
+	// motherChildByChildQuery returns photos for a specific child ordered by created_at DESC.
+	motherChildByChildQuery := `
+		SELECT p.id, p.child_id, p.photo_url, p.is_review_required, p.created_at, p.updated_at
 		FROM child_photos p
 		JOIN children c ON p.child_id = c.id
 		WHERE c.mother_profile_id = $1 AND c.id = $2
-		ORDER BY DATE(p.created_at AT TIME ZONE 'UTC') DESC, p.created_at DESC
+		ORDER BY p.created_at DESC
 	`
 
 	// motherChildLatestPerChildQuery returns the single latest photo per child across all children
@@ -192,7 +191,7 @@ func (r *PhotosContactsRepository) GetMotherChildPhotos(ctx context.Context, mot
 	var args []any
 
 	if childID != nil {
-		query = motherChildDailyPhotoQuery
+		query = motherChildByChildQuery
 		args = []any{motherProfileID, *childID}
 	} else if latestPerChild {
 		query = motherChildLatestPerChildQuery
@@ -209,12 +208,24 @@ func (r *PhotosContactsRepository) GetMotherChildPhotos(ctx context.Context, mot
 	defer rows.Close()
 
 	var photos []photos_contacts.ChildPhotoResponse
+	seenDays := make(map[string]bool)
+
 	for rows.Next() {
 		var p photos_contacts.ChildPhotoResponse
 		if err := rows.Scan(&p.ID, &p.ChildID, &p.PhotoURL, &p.IsReviewRequired, &p.CreatedAt, &p.UpdatedAt); err != nil {
 			return nil, err
 		}
 		p.PhotoURL = fmt.Sprintf("%s?v=%d", p.PhotoURL, p.UpdatedAt.Unix())
+
+		// If filtering for a specific child, only take the latest photo per day
+		if childID != nil {
+			dayKey := p.CreatedAt.Format("2006-01-02")
+			if seenDays[dayKey] {
+				continue
+			}
+			seenDays[dayKey] = true
+		}
+
 		photos = append(photos, p)
 	}
 	return photos, rows.Err()
@@ -418,7 +429,12 @@ func (r *PhotosContactsRepository) CreatePhotoWithStreak(ctx context.Context, ch
 	}
 
 	// 2. Calculate new streak securely
-	today := time.Now().UTC().Truncate(24 * time.Hour)
+	today := utils.TodayWIB().Truncate(24 * time.Hour)
+	if input.PhotoDate != nil && *input.PhotoDate != "" {
+		if parsed, err := time.Parse("02-01-2006", *input.PhotoDate); err == nil {
+			today = parsed.UTC().Truncate(24 * time.Hour)
+		}
+	}
 	newStreak := currentStreak
 
 	if lastStreakDate == nil {

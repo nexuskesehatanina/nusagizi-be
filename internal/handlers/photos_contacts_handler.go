@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"time"
 
 	"nusagizi_be/internal/models"
 	"nusagizi_be/internal/models/photos_contacts"
@@ -313,6 +314,13 @@ func (h *PhotosContactsHandler) AddPhotoMother(c *gin.Context) {
 		return
 	}
 
+	if input.PhotoDate != nil && *input.PhotoDate != "" {
+		if _, err := time.Parse("02-01-2006", *input.PhotoDate); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "invalid photo_date format, must be DD-MM-YYYY"}})
+			return
+		}
+	}
+
 	photoID, err := h.service.AddPhotoMother(c.Request.Context(), requester.ID, childID, &input)
 	if err != nil {
 		switch {
@@ -361,6 +369,13 @@ func (h *PhotosContactsHandler) AddPhotoCaregiver(c *gin.Context) {
 	if !input.IsReviewRequired {
 		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "is_review_required must be true for caregiver uploads"}})
 		return
+	}
+
+	if input.PhotoDate != nil && *input.PhotoDate != "" {
+		if _, err := time.Parse("02-01-2006", *input.PhotoDate); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "invalid photo_date format, must be DD-MM-YYYY"}})
+			return
+		}
 	}
 
 	photoID, err := h.service.AddPhotoCaregiver(c.Request.Context(), requester.ID, childID, &input)

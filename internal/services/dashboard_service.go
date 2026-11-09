@@ -44,7 +44,7 @@ func (s *DashboardService) GetDashboardSummary(ctx context.Context, userID strin
 
 		// Calculate Valid Streak
 		if results[i].LastStreakDateRaw != nil {
-			today := time.Now().UTC().Truncate(24 * time.Hour)
+			today := utils.TodayWIB().Truncate(24 * time.Hour)
 			lastDate := (*results[i].LastStreakDateRaw).UTC().Truncate(24 * time.Hour)
 			diff := today.Sub(lastDate).Hours() / 24
 			if diff > 1 {
