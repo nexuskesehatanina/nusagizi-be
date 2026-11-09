@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"context"
 	"net/http"
 	"strings"
 	"time"
@@ -14,14 +13,12 @@ import (
 )
 
 type MenuHandler struct {
-	menuService  *services.MenuService
-	notifService *services.NotificationService
+	menuService *services.MenuService
 }
 
-func NewMenuHandler(menuService *services.MenuService, notifService *services.NotificationService) *MenuHandler {
+func NewMenuHandler(menuService *services.MenuService) *MenuHandler {
 	return &MenuHandler{
-		menuService:  menuService,
-		notifService: notifService,
+		menuService: menuService,
 	}
 }
 
@@ -34,22 +31,22 @@ func (h *MenuHandler) GenerateFromChild(c *gin.Context) {
 		return
 	}
 
-	// Server determines start_date in WIB
+	// Default start_date in WIB, but allow client to explicitly provide start_date
 	startDate := utils.TodayWIB()
-
-	result, err := h.menuService.GenerateFromChild(c.Request.Context(), requester.ID, startDate)
-
-	// On generation success, notify linked caregivers only if success_count > 0, and return semantic status code.
-	if err == nil {
-		if result.Summary.SuccessCount > 0 && h.notifService != nil {
-			uID := requester.ID
-			go func() {
-				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-				defer cancel()
-				_ = h.notifService.NotifyCaregiversWeeklyMenuGenerated(ctx, uID)
-			}()
+	var req struct {
+		StartDate string `json:"start_date"`
+	}
+	if err := c.ShouldBindJSON(&req); err == nil && strings.TrimSpace(req.StartDate) != "" {
+		if parsed, err := time.Parse("02-01-2006", strings.TrimSpace(req.StartDate)); err == nil {
+			startDate = parsed
+		} else if parsed, err := time.Parse("2006-01-02", strings.TrimSpace(req.StartDate)); err == nil {
+			startDate = parsed
 		}
+	}
 
+	result, err := h.menuService.GenerateFromChild(c.Request.Context(), requester.ID, startDate, true)
+
+	if err == nil {
 		statusCode := http.StatusOK
 		if result.Status == "created" {
 			statusCode = http.StatusCreated

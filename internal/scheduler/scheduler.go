@@ -36,7 +36,7 @@ func New(menuSvc *services.MenuService, notifSvc *services.NotificationService) 
 		name string
 	}{
 		{
-			"0 0 * * *", // 00:00 WIB
+			"08 22 * * *", // 00:00 WIB
 			func(ctx context.Context) error {
 				if s.menuSvc != nil {
 					return s.menuSvc.RunDailyMenuCron(ctx)

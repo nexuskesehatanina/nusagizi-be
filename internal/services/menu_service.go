@@ -55,10 +55,11 @@ func NewMenuService(
 	}
 }
 
-// GenerateFromChild (POST /menu/generate/from-child) generates and saves weekly menu for all children of a mother.
-func (s *MenuService) GenerateFromChild(ctx context.Context, userID string, startDate time.Time) (*menu.GenerateMenuResult, error) {
+// GenerateFromChild (POST /menu/generate/from-child & POST /children) generates and saves weekly menu for all children of a mother
+// Set notify=false for silent generation (no notifications, used during child profile creation).
+func (s *MenuService) GenerateFromChild(ctx context.Context, userID string, startDate time.Time, notify bool) (*menu.GenerateMenuResult, error) {
 	generationID := uuid.New().String()
-	slog.InfoContext(ctx, "menu generation started", "generation_id", generationID, "user_id", userID, "start_date", startDate.Format("2006-01-02"))
+	slog.InfoContext(ctx, "menu generation started", "generation_id", generationID, "user_id", userID, "start_date", startDate.Format("2006-01-02"), "notify", notify)
 
 	motherProfileID, err := s.motherRepo.GetByUserID(ctx, userID)
 	if err != nil {
@@ -210,8 +211,10 @@ func (s *MenuService) GenerateFromChild(ctx context.Context, userID string, star
 			return nil, fmt.Errorf("failed to save multi-day blocker status: %w", err)
 		}
 
-		// Send notifications only to caregivers linked to each blocked child.
-		s.notifSvc.NotifyBlockedChildrenAsync(userID, blockedDetails)
+		if notify {
+			// Send notifications only to caregivers linked to each blocked child.
+			s.notifSvc.NotifyBlockedChildrenAsync(userID, blockedDetails)
+		}
 
 		if err := s.motherRepo.UpdateLastMenuGenerateDate(ctx, motherProfileID, startDate); err != nil {
 			slog.ErrorContext(ctx, "failed to update last_menu_generate_date", "mother_profile_id", motherProfileID, "error", err)
@@ -244,7 +247,7 @@ func (s *MenuService) GenerateFromChild(ctx context.Context, userID string, star
 	}
 	slog.InfoContext(ctx, "menu generation AI response received", "generation_id", generationID, "user_id", userID, "days", len(aiResponse.Hari), "child_day_entries", responseChildren)
 
-	result, err := s.saveMenuResponse(ctx, startDate, aiResponse, false, generationID, userID, childInfoMap, activeNotes, len(children))
+	result, err := s.saveMenuResponse(ctx, startDate, aiResponse, true, generationID, userID, childInfoMap, activeNotes, len(children), notify)
 	if err != nil {
 		return nil, err
 	}
@@ -345,7 +348,7 @@ func (s *MenuService) GenerateFromMedical(ctx context.Context, userID string) er
 		return err
 	}
 
-	if _, err := s.saveMenuResponse(ctx, startDate, aiResponse, true, uuid.New().String(), userID, childInfoMap, activeNotes, len(children)); err != nil {
+	if _, err := s.saveMenuResponse(ctx, startDate, aiResponse, true, uuid.New().String(), userID, childInfoMap, activeNotes, len(children), true); err != nil {
 		return err
 	}
 
@@ -501,6 +504,7 @@ func (s *MenuService) saveMenuResponse(
 	childInfoMap map[uuid.UUID]models.ChildInfo,
 	activeNotes map[uuid.UUID]*medical.MedicalNoteDetailResponse,
 	totalChildren int,
+	notify bool,
 ) (*menu.GenerateMenuResult, error) {
 	var errs []error
 	daysAttempted, entriesAttempted, saved, skipped, failed := 0, 0, 0, 0, 0
@@ -659,18 +663,30 @@ func (s *MenuService) saveMenuResponse(
 			}
 		}
 	}
-	// Send notifications only to caregivers linked to each blocked child.
-	blockedNotifications := make([]menu.GenerateMenuBlockedChild, 0, len(blockedChildMap))
-	for childID, status := range blockedChildMap {
-		childName := childID.String()
-		if info, ok := childInfoMap[childID]; ok {
-			childName = info.Nama
+	if notify {
+		// Send notifications only to caregivers linked to each blocked child.
+		if len(blockedChildMap) > 0 {
+			blockedNotifications := make([]menu.GenerateMenuBlockedChild, 0, len(blockedChildMap))
+			for childID, status := range blockedChildMap {
+				childName := childID.String()
+				if info, ok := childInfoMap[childID]; ok {
+					childName = info.Nama
+				}
+				blockedNotifications = append(blockedNotifications, menu.GenerateMenuBlockedChild{
+					ChildID: childID.String(), ChildName: childName, Status: status,
+				})
+			}
+			s.notifSvc.NotifyBlockedChildrenAsync(userID, blockedNotifications)
 		}
-		blockedNotifications = append(blockedNotifications, menu.GenerateMenuBlockedChild{
-			ChildID: childID.String(), ChildName: childName, Status: status,
-		})
+
+		// Send weekly menu notification to caregivers if there is at least one child with menu created
+		if len(successChildMap) > 0 {
+			s.notifSvc.NotifyWeeklyMenuGeneratedAsync(userID)
+		} else {
+			slog.InfoContext(ctx, "menu generation skipped weekly menu notification: all children blocked",
+				"user_id", userID, "blocked_count", len(blockedChildMap))
+		}
 	}
-	s.notifSvc.NotifyBlockedChildrenAsync(userID, blockedNotifications)
 
 	if len(errs) > 0 {
 		slog.ErrorContext(ctx, "menu generation save summary", "generation_id", generationID, "user_id", userID, "days_returned", len(aiResponse.Hari), "days_attempted", daysAttempted, "child_day_entries", entriesAttempted, "saved", saved, "skipped", skipped, "failed", failed)
@@ -749,24 +765,25 @@ func (s *MenuService) RunDailyMenuCron(ctx context.Context) error {
 
 	for _, profile := range profiles {
 
+		// Kode asli (komentar untuk testing):
 		if profile.LastMenuGenerateDate != nil &&
 			today.Sub(*profile.LastMenuGenerateDate) < 7*24*time.Hour {
 			continue
 		}
 
+		// TESTING: jika last_menu_generate_date bernilai NULL, maka skip generate menu
+		// if profile.LastMenuGenerateDate == nil {
+		// 	slog.InfoContext(ctx, "skipping cron menu generation: last_menu_generate_date is null", "user_id", profile.UserID)
+		// 	continue
+		// }
+		// if today.Sub(*profile.LastMenuGenerateDate) < 7*24*time.Hour {
+		// 	continue
+		// }
+
 		slog.InfoContext(ctx, "triggering cron menu generation for mother", "user_id", profile.UserID)
-		result, err := s.GenerateFromChild(ctx, profile.UserID, today)
-		if err != nil {
+		if _, err := s.GenerateFromChild(ctx, profile.UserID, today, true); err != nil {
 			slog.ErrorContext(ctx, "cron menu generation failed for mother", "user_id", profile.UserID, "error", err)
 			continue
-		}
-
-		// Hanya kirim notifikasi "Menu Siap" jika memang ada menu yang berhasil dibuat
-		if result != nil && result.Summary.SuccessCount > 0 {
-			s.notifSvc.NotifyWeeklyMenuGeneratedAsync(profile.UserID)
-		} else if result != nil {
-			slog.InfoContext(ctx, "cron menu generation skipped weekly menu notification: all children blocked",
-				"user_id", profile.UserID, "blocked_count", result.Summary.BlockedCount)
 		}
 	}
 	return nil
