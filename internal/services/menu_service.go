@@ -766,19 +766,19 @@ func (s *MenuService) RunDailyMenuCron(ctx context.Context) error {
 	for _, profile := range profiles {
 
 		// Kode asli (komentar untuk testing):
-		// if profile.LastMenuGenerateDate != nil &&
-		// 	today.Sub(*profile.LastMenuGenerateDate) < 7*24*time.Hour {
-		// 	continue
-		// }
+		if profile.LastMenuGenerateDate != nil &&
+			today.Sub(*profile.LastMenuGenerateDate) < 7*24*time.Hour {
+			continue
+		}
 
 		// TESTING: jika last_menu_generate_date bernilai NULL, maka skip generate menu
-		if profile.LastMenuGenerateDate == nil {
-			slog.InfoContext(ctx, "skipping cron menu generation: last_menu_generate_date is null", "user_id", profile.UserID)
-			continue
-		}
-		if today.Sub(*profile.LastMenuGenerateDate) < 7*24*time.Hour {
-			continue
-		}
+		// if profile.LastMenuGenerateDate == nil {
+		// 	slog.InfoContext(ctx, "skipping cron menu generation: last_menu_generate_date is null", "user_id", profile.UserID)
+		// 	continue
+		// }
+		// if today.Sub(*profile.LastMenuGenerateDate) < 7*24*time.Hour {
+		// 	continue
+		// }
 
 		slog.InfoContext(ctx, "triggering cron menu generation for mother", "user_id", profile.UserID)
 		if _, err := s.GenerateFromChild(ctx, profile.UserID, today, true); err != nil {
