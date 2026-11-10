@@ -114,6 +114,11 @@ func (s *ChildNutritionService) GetReportMenuByID(ctx context.Context, userID st
 	if err != nil {
 		return nil, err
 	}
+	canSkipDay, err := s.repo.CanSkipDay(ctx, childID, resp.ReportDate)
+	if err != nil {
+		return nil, err
+	}
+	resp.CanSkipDay = &canSkipDay
 	for i := range resp.Recipes {
 		resp.Recipes[i].ImageURL = utils.ResolvePublicPhotoURL(s.r2PublicURL, resp.Recipes[i].ImageURL)
 	}
@@ -555,6 +560,38 @@ func (s *ChildNutritionService) getChildrenDataForMenu(ctx context.Context, moth
 	}
 
 	return payload, nil
+}
+
+// SkipMenuToday deletes all menu records for target_date and shifts future menus backward by 1 day for all children of the mother
+func (s *ChildNutritionService) SkipMenuToday(ctx context.Context, userID string, targetDate time.Time) (int, error) {
+	// Get mother profile ID
+	motherProfileID, err := s.motherRepo.GetByUserID(ctx, userID)
+	if err != nil {
+		return 0, err
+	}
+
+	// Get all active children
+	children, err := s.childRepo.FetchChildren(ctx, motherProfileID)
+	if err != nil {
+		return 0, err
+	}
+
+	if len(children) == 0 {
+		return 0, repository.ErrNotFound
+	}
+
+	// Extract child IDs
+	childIDs := make([]string, len(children))
+	for i, child := range children {
+		childIDs[i] = child.ID.String()
+	}
+
+	// Execute skip operation in transaction
+	if err := s.repo.SkipMenuAndShift(ctx, childIDs, targetDate); err != nil {
+		return 0, fmt.Errorf("failed to skip menu: %w", err)
+	}
+
+	return len(children), nil
 }
 
 // ================================== HELPER FUNCTION ===================================
