@@ -7,7 +7,7 @@
 # - nusagizi-be-prod   : uses docker-compose.yml (owns postgres)
 # - nusagizi-be-staging: uses docker-compose.base-staging.yml (postgres is external)
 CURRENT_DIR := $(notdir $(CURDIR))
-ifeq ($(CURRENT_DIR), nusagizi-be-staging)
+ifeq ($(CURRENT_DIR),nusagizi-be-staging)
   COMPOSE_BASE := docker compose -f docker-compose.base-staging.yml
 else
   COMPOSE_BASE := docker compose -f docker-compose.yml
