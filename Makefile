@@ -7,7 +7,7 @@
 # - nusagizi-be-prod   : uses docker-compose.yml (owns postgres)
 # - nusagizi-be-staging: uses docker-compose.base-staging.yml (postgres is external)
 CURRENT_DIR := $(notdir $(CURDIR))
-ifeq ($(CURRENT_DIR), nusagizi-be-staging)
+ifeq ($(CURRENT_DIR),nusagizi-be-staging)
   COMPOSE_BASE := docker compose -f docker-compose.base-staging.yml
 else
   COMPOSE_BASE := docker compose -f docker-compose.yml
@@ -41,7 +41,7 @@ prod-build: ## Build production image
 	$(COMPOSE_PROD) build backend-prod
 
 prod-up: ## Start all production services
-	$(COMPOSE_PROD) up -d
+	$(COMPOSE_PROD) up -d --force-recreate --no-deps backend-prod
 
 prod-down: ## Stop all production services
 	$(COMPOSE_PROD) down
@@ -63,7 +63,7 @@ staging-build: ## Build staging image
 	$(COMPOSE_STAGING) build backend-staging
 
 staging-up: ## Start all staging services
-	$(COMPOSE_STAGING) up -d
+	$(COMPOSE_STAGING) up -d --force-recreate --no-deps backend-staging
 
 staging-down: ## Stop all staging services
 	$(COMPOSE_STAGING) down
