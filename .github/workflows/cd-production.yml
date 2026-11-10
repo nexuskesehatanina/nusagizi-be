@@ -4,7 +4,8 @@
 # Triggers when a push or merge lands on the `main` branch.
 # Pipeline:
 #   1. Build Docker image (prod target) and push to Docker Hub
-#   2. SSH into VPS → pull new image → redeploy production container
+#   2. SCP compose files ke VPS
+#   3. SSH into VPS → pull new image → redeploy production container
 # =============================================================================
 
 name: CD — Deploy Production
@@ -69,10 +70,25 @@ jobs:
           cache-to: type=gha,mode=max
 
       # -----------------------------------------------------------------------
-      # 6. Deploy to VPS via SSH
-      #    - Pulls new image from Docker Hub
-      #    - Updates .env.prod with new image tag
-      #    - Restarts only the backend-prod container (zero-downtime restart)
+      # 6. Copy compose files ke VPS
+      #    Hanya file yang dibutuhkan Docker Compose — bukan seluruh repo.
+      #    .env.prod tidak di-copy karena berisi secrets dan hanya ada di VPS.
+      # -----------------------------------------------------------------------
+      - name: Copy compose files to VPS
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
+          port: ${{ secrets.VPS_PORT }}
+          source: "docker-compose.yml,docker-compose.prod.yml"
+          target: ${{ secrets.VPS_PROD_DIR }}
+
+      # -----------------------------------------------------------------------
+      # 7. Deploy to VPS via SSH
+      #    - Pulls new image dari Docker Hub
+      #    - Updates .env.prod dengan image tag terbaru
+      #    - Force-recreate hanya backend-prod, postgres tidak disentuh
       # -----------------------------------------------------------------------
       - name: Deploy to VPS (Production)
         uses: appleboy/ssh-action@v1.2.0
@@ -84,8 +100,7 @@ jobs:
           script: |
             set -e
 
-            IMAGE="${{ steps.meta.outputs.image }}:latest"
-            # Trim any accidental whitespace/newline from the secret value
+            IMAGE="${{ secrets.DOCKERHUB_USERNAME }}/nusagizi-be:latest"
             PROD_DIR=$(echo "${{ secrets.VPS_PROD_DIR }}" | tr -d '[:space:]')
 
             echo "=== [0/4] Validating production directory: '$PROD_DIR' ==="
@@ -109,7 +124,7 @@ jobs:
             fi
 
             echo "=== [4/4] Redeploying production container ==="
-            make prod-up
+            docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --force-recreate --no-deps backend-prod
 
             echo "=== Production deploy complete ==="
             docker ps --filter "name=nusagizi-backend-prod" --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
