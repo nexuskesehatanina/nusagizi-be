@@ -4,7 +4,8 @@
 # Triggers when a push or merge lands on the `staging` branch.
 # Pipeline:
 #   1. Build Docker image (prod target) and push to Docker Hub
-#   2. SSH into VPS → pull new image → redeploy staging container
+#   2. SCP compose files ke VPS
+#   3. SSH into VPS → pull new image → redeploy staging container
 # =============================================================================
 
 name: CD — Deploy Staging
@@ -70,10 +71,25 @@ jobs:
           cache-to: type=gha,mode=max
 
       # -----------------------------------------------------------------------
-      # 6. Deploy to VPS via SSH
-      #    - Pulls new image from Docker Hub
-      #    - Updates docker-compose.staging.yml to use the pushed image
-      #    - Restarts only the backend-staging container (zero-downtime restart)
+      # 6. Copy compose files ke VPS
+      #    Hanya file yang dibutuhkan Docker Compose — bukan seluruh repo.
+      #    .env.staging tidak di-copy karena berisi secrets dan hanya ada di VPS.
+      # -----------------------------------------------------------------------
+      - name: Copy compose files to VPS
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
+          port: ${{ secrets.VPS_PORT }}
+          source: "docker-compose.base-staging.yml,docker-compose.staging.yml"
+          target: ${{ secrets.VPS_STAGING_DIR }}
+
+      # -----------------------------------------------------------------------
+      # 7. Deploy to VPS via SSH
+      #    - Pulls new image dari Docker Hub
+      #    - Updates .env.staging dengan image tag terbaru
+      #    - Force-recreate hanya backend-staging, postgres tidak disentuh
       # -----------------------------------------------------------------------
       - name: Deploy to VPS (Staging)
         uses: appleboy/ssh-action@v1.2.0
@@ -85,8 +101,7 @@ jobs:
           script: |
             set -e
 
-            IMAGE="${{ steps.meta.outputs.image }}:staging-latest"
-            # Trim any accidental whitespace/newline from the secret value
+            IMAGE="${{ secrets.DOCKERHUB_USERNAME }}/nusagizi-be:staging-latest"
             STAGING_DIR=$(echo "${{ secrets.VPS_STAGING_DIR }}" | tr -d '[:space:]')
 
             echo "=== [0/4] Validating staging directory: '$STAGING_DIR' ==="
@@ -103,7 +118,6 @@ jobs:
             cd "$STAGING_DIR"
 
             echo "=== [3/4] Updating BACKEND_IMAGE in .env.staging ==="
-            # Write/overwrite the image tag so docker-compose picks it up
             if grep -q "^BACKEND_IMAGE=" .env.staging 2>/dev/null; then
               sed -i "s|^BACKEND_IMAGE=.*|BACKEND_IMAGE=$IMAGE|" .env.staging
             else
@@ -111,7 +125,7 @@ jobs:
             fi
 
             echo "=== [4/4] Redeploying staging container ==="
-            make staging-up
+            docker compose -f docker-compose.base-staging.yml -f docker-compose.staging.yml up -d --force-recreate --no-deps backend-staging
 
             echo "=== Staging deploy complete ==="
             docker ps --filter "name=nusagizi-backend-staging" --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
