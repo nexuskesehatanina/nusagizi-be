@@ -37,7 +37,7 @@ echo "  Database is ready."
 
 # Run database migrations
 echo "[2/3] Running database migrations..."
-migrate -path ./migrations -database "$DATABASE_URL" up
+migrate -path /app/migrations -database "$DATABASE_URL" up
 echo "  Migrations applied successfully."
 
 # Start server
