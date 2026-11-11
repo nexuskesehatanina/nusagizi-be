@@ -37,16 +37,25 @@ echo "  Database is ready."
 
 # Run database migrations
 echo "[2/3] Running database migrations..."
+
+# Temporarily disable exit on error for migration handling
+set +e
+
 # Check current migration version first
 CURRENT_VERSION=$(migrate -path /app/migrations -database "$DATABASE_URL" version 2>/dev/null || echo "none")
 echo "  Current migration version: $CURRENT_VERSION"
 
 # Run migrations with error handling
-if migrate -path /app/migrations -database "$DATABASE_URL" up 2>&1; then
+migrate -path /app/migrations -database "$DATABASE_URL" up 2>&1
+MIGRATION_EXIT_CODE=$?
+
+# Re-enable exit on error
+set -e
+
+if [ $MIGRATION_EXIT_CODE -eq 0 ]; then
   echo "  Migrations applied successfully."
 else
-  MIGRATION_ERROR=$?
-  echo "  [WARNING] Migration command exited with code $MIGRATION_ERROR"
+  echo "  [WARNING] Migration command exited with code $MIGRATION_EXIT_CODE"
   
   # Check if migrations are actually up to date despite the error
   NEW_VERSION=$(migrate -path /app/migrations -database "$DATABASE_URL" version 2>/dev/null || echo "error")
