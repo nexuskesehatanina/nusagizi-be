@@ -1,7 +1,7 @@
 # =============================================================================
 # Stage 1: Base — shared dependencies
 # =============================================================================
-FROM golang:1.25-alpine AS base
+FROM golang:1.23-alpine AS base
 
 RUN apk add --no-cache git ca-certificates tzdata curl netcat-openbsd
 
