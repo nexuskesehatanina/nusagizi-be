@@ -22,7 +22,7 @@ services:
   # Fallback to a local build tag if running manually without Docker Hub access.
   # ---------------------------------------------------------------------------
   backend-prod:
-    image: ${BACKEND_IMAGE:-nusagizi-backend:prod}
+    image: ${BACKEND_IMAGE:-muktiabdii/nusagizi-be:latest}
     container_name: nusagizi-backend-prod
     restart: unless-stopped
     env_file:
