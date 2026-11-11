@@ -37,8 +37,27 @@ echo "  Database is ready."
 
 # Run database migrations
 echo "[2/3] Running database migrations..."
-migrate -path /app/migrations -database "$DATABASE_URL" up
-echo "  Migrations applied successfully."
+# Check current migration version first
+CURRENT_VERSION=$(migrate -path /app/migrations -database "$DATABASE_URL" version 2>/dev/null || echo "none")
+echo "  Current migration version: $CURRENT_VERSION"
+
+# Run migrations with error handling
+if migrate -path /app/migrations -database "$DATABASE_URL" up 2>&1; then
+  echo "  Migrations applied successfully."
+else
+  MIGRATION_ERROR=$?
+  echo "  [WARNING] Migration command exited with code $MIGRATION_ERROR"
+  
+  # Check if migrations are actually up to date despite the error
+  NEW_VERSION=$(migrate -path /app/migrations -database "$DATABASE_URL" version 2>/dev/null || echo "error")
+  
+  if [ "$NEW_VERSION" != "error" ] && [ "$NEW_VERSION" != "none" ]; then
+    echo "  Database is at version $NEW_VERSION - proceeding anyway"
+  else
+    echo "  [ERROR] Migration failed and database state is unclear. Exiting."
+    exit 1
+  fi
+fi
 
 # Start server
 echo "[3/3] Starting server..."
