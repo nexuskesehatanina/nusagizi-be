@@ -41,12 +41,18 @@ echo "[2/3] Running database migrations..."
 # Temporarily disable exit on error for migration handling
 set +e
 
-# Check current migration version first
-CURRENT_VERSION=$(migrate -path /app/migrations -database "$DATABASE_URL" version 2>/dev/null || echo "none")
-echo "  Current migration version: $CURRENT_VERSION"
+# Check current migration version
+CURRENT_VERSION=$(migrate -path /app/migrations -database "$DATABASE_URL" version 2>&1)
+VERSION_CHECK_EXIT=$?
 
-# Run migrations with error handling
-migrate -path /app/migrations -database "$DATABASE_URL" up 2>&1
+if [ $VERSION_CHECK_EXIT -eq 0 ]; then
+  echo "  Current migration version: $CURRENT_VERSION"
+else
+  echo "  [WARNING] Could not read current version: $CURRENT_VERSION"
+fi
+
+# Run migrations
+MIGRATION_OUTPUT=$(migrate -path /app/migrations -database "$DATABASE_URL" up 2>&1)
 MIGRATION_EXIT_CODE=$?
 
 # Re-enable exit on error
@@ -56,14 +62,18 @@ if [ $MIGRATION_EXIT_CODE -eq 0 ]; then
   echo "  Migrations applied successfully."
 else
   echo "  [WARNING] Migration command exited with code $MIGRATION_EXIT_CODE"
+  echo "  Output: $MIGRATION_OUTPUT"
   
-  # Check if migrations are actually up to date despite the error
-  NEW_VERSION=$(migrate -path /app/migrations -database "$DATABASE_URL" version 2>/dev/null || echo "error")
+  # Check final database version to verify state
+  FINAL_VERSION=$(migrate -path /app/migrations -database "$DATABASE_URL" version 2>/dev/null || echo "unknown")
   
-  if [ "$NEW_VERSION" != "error" ] && [ "$NEW_VERSION" != "none" ]; then
-    echo "  Database is at version $NEW_VERSION - proceeding anyway"
+  if [ "$FINAL_VERSION" != "unknown" ] && [ "$FINAL_VERSION" != "error" ]; then
+    echo "  Database is at version $FINAL_VERSION - proceeding anyway"
+    echo "  [INFO] This warning may be due to migrate tool compatibility issues."
+    echo "  [INFO] If you see this repeatedly, check migration files integrity."
   else
-    echo "  [ERROR] Migration failed and database state is unclear. Exiting."
+    echo "  [ERROR] Migration failed and database state is unclear."
+    echo "  [ERROR] Cannot proceed safely. Please check database and migrations manually."
     exit 1
   fi
 fi

@@ -3,7 +3,7 @@
 # =============================================================================
 FROM golang:1.25-alpine AS base
 
-RUN apk add --no-cache git ca-certificates tzdata curl netcat-openbsd
+RUN apk add --no-cache git ca-certificates tzdata curl netcat-openbsd wget
 
 WORKDIR /app
 
@@ -11,8 +11,10 @@ WORKDIR /app
 COPY go.mod go.sum ./
 RUN go mod download
 
-# Install migrate CLI — pinned version for reproducible builds
-RUN go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@v4.18.3
+# Install migrate CLI — using pre-compiled binary for stability
+RUN wget -qO- https://github.com/golang-migrate/migrate/releases/download/v4.18.1/migrate.linux-amd64.tar.gz | tar xvz && \
+    mv migrate /go/bin/migrate && \
+    chmod +x /go/bin/migrate
 
 # =============================================================================
 # Stage 2: Development — pre-built binary with debug info
