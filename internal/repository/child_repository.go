@@ -583,17 +583,16 @@ func (r *ChildRepository) populateChildStringProfiles(ctx context.Context, child
 			return err
 		}
 
-		var result []string
+		result := []string{}
 		for rows.Next() {
-			var s string
-			if err := rows.Scan(&s); err != nil {
+			var value string
+			if err := rows.Scan(&value); err != nil {
 				rows.Close()
 				return err
 			}
-			result = append(result, s)
+			result = append(result, value)
 		}
 		rows.Close()
-
 		if err := rows.Err(); err != nil {
 			return err
 		}
