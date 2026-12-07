@@ -25,6 +25,36 @@ func NewChildNutritionRepository(pool *pgxpool.Pool) *ChildNutritionRepository {
 	return &ChildNutritionRepository{pool: pool}
 }
 
+// CanSkipDay reports whether no active child from the same mother has consumed any portion on the requested date.
+func (r *ChildNutritionRepository) CanSkipDay(ctx context.Context, childID uuid.UUID, reportDate time.Time) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	query := `
+		SELECT NOT EXISTS (
+			SELECT 1
+			FROM children c
+			JOIN child_nutrition_reports reports ON reports.child_id = c.id
+			JOIN child_nutrition_recipes recipes ON recipes.child_nutrition_report_id = reports.id
+			WHERE c.mother_profile_id = (
+				SELECT mother_profile_id
+				FROM children
+				WHERE id = $1 AND deleted_at IS NULL
+			)
+				AND c.deleted_at IS NULL
+				AND reports.report_date = $2
+				AND recipes.portions_consumed > 0
+		)
+	`
+
+	var canSkip bool
+	err := r.pool.QueryRow(ctx, query, childID, reportDate.Format("2006-01-02")).Scan(&canSkip)
+	if err != nil {
+		return false, err
+	}
+	return canSkip, nil
+}
+
 // GetTodayNutritionReport fetches nutrition, menu, recipes, shopping, and items for a specific date using LEFT JOIN between child_menu_statuses and child_nutrition_reports.
 func (r *ChildNutritionRepository) GetTodayNutritionReport(ctx context.Context, childID uuid.UUID, reportDate time.Time) (*child_nutri.TodayNutritionReportResponse, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -189,11 +219,11 @@ func (r *ChildNutritionRepository) GetReportMenuByID(ctx context.Context, childI
 
 	var menu child_nutri.MenuResponse
 	queryMenu := `
-		SELECT id, created_at
+		SELECT id, created_at, report_date
 		FROM child_nutrition_reports
 		WHERE id = $1 AND child_id = $2
 	`
-	err := r.pool.QueryRow(ctx, queryMenu, reportID, childID).Scan(&menu.ID, &menu.CreatedAt)
+	err := r.pool.QueryRow(ctx, queryMenu, reportID, childID).Scan(&menu.ID, &menu.CreatedAt, &menu.ReportDate)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNotFound
@@ -1329,6 +1359,136 @@ func (r *ChildNutritionRepository) ReuseRecipeTx(ctx context.Context, targetRepo
 	}
 
 	return tx.Commit(ctx)
+}
+
+// SkipMenuAndShift deletes all menu records for target date and shifts future menus backward by 1 day
+func (r *ChildNutritionRepository) SkipMenuAndShift(ctx context.Context, childIDs []string, targetDate time.Time) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+
+	dateStr := targetDate.Format("2006-01-02")
+
+	// Start transaction
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to begin transaction: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	// Step 1: Collect recipe IDs that will become orphans
+	recipeIDsQuery := `
+		SELECT DISTINCT cnr.recipe_id
+		FROM child_nutrition_recipes cnr
+		JOIN child_nutrition_reports rep ON rep.id = cnr.child_nutrition_report_id
+		WHERE rep.child_id = ANY($1::uuid[])
+			AND rep.report_date = $2
+	`
+	rows, err := tx.Query(ctx, recipeIDsQuery, childIDs, dateStr)
+	if err != nil {
+		return fmt.Errorf("failed to query recipe IDs: %w", err)
+	}
+	defer rows.Close()
+
+	var recipeIDs []string
+	for rows.Next() {
+		var recipeID uuid.UUID
+		if err := rows.Scan(&recipeID); err != nil {
+			return fmt.Errorf("failed to scan recipe ID: %w", err)
+		}
+		recipeIDs = append(recipeIDs, recipeID.String())
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("failed while iterating recipe IDs: %w", err)
+	}
+
+	// Step 2: Delete child_nutrition_reports (cascade deletes child_nutrition_recipes)
+	deleteReportsQuery := `
+		DELETE FROM child_nutrition_reports
+		WHERE child_id = ANY($1::uuid[])
+			AND report_date = $2
+	`
+	if _, err := tx.Exec(ctx, deleteReportsQuery, childIDs, dateStr); err != nil {
+		return fmt.Errorf("failed to delete nutrition reports: %w", err)
+	}
+
+	// Step 3: Delete orphan recipes (cascade deletes main_ingredients and recipe_spices)
+	if len(recipeIDs) > 0 {
+		deleteRecipesQuery := `
+			DELETE FROM recipes
+			WHERE id = ANY($1::uuid[])
+		`
+		if _, err := tx.Exec(ctx, deleteRecipesQuery, recipeIDs); err != nil {
+			return fmt.Errorf("failed to delete orphan recipes: %w", err)
+		}
+	}
+
+	// Step 4: Delete menu statuses for target date
+	deleteStatusesQuery := `
+		DELETE FROM child_menu_statuses
+		WHERE child_id = ANY($1::uuid[])
+			AND menu_date = $2
+	`
+	if _, err := tx.Exec(ctx, deleteStatusesQuery, childIDs, dateStr); err != nil {
+		return fmt.Errorf("failed to delete menu statuses: %w", err)
+	}
+
+	// Steps 5-6: Shift dates in ascending order so each destination is vacant
+	// before updating the next date. Bulk UPDATE does not guarantee row order.
+	futureDatesQuery := `
+		SELECT report_date AS menu_date FROM child_nutrition_reports
+		WHERE child_id = ANY($1::uuid[]) AND report_date > $2::date
+		UNION
+		SELECT menu_date FROM child_menu_statuses
+		WHERE child_id = ANY($1::uuid[]) AND menu_date > $2::date
+		ORDER BY menu_date ASC
+	`
+	dateRows, err := tx.Query(ctx, futureDatesQuery, childIDs, dateStr)
+	if err != nil {
+		return fmt.Errorf("failed to query future menu dates: %w", err)
+	}
+	var futureDates []time.Time
+	for dateRows.Next() {
+		var date time.Time
+		if err := dateRows.Scan(&date); err != nil {
+			dateRows.Close()
+			return fmt.Errorf("failed to scan future menu date: %w", err)
+		}
+		futureDates = append(futureDates, date)
+	}
+	dateRows.Close()
+	if err := dateRows.Err(); err != nil {
+		return fmt.Errorf("failed while iterating future menu dates: %w", err)
+	}
+
+	shiftReportsQuery := `
+		UPDATE child_nutrition_reports
+		SET report_date = report_date - INTERVAL '1 day'
+		WHERE child_id = ANY($1::uuid[])
+			AND report_date = $2::date
+	`
+	shiftStatusesQuery := `
+		UPDATE child_menu_statuses
+		SET menu_date = menu_date - INTERVAL '1 day'
+		WHERE child_id = ANY($1::uuid[])
+			AND menu_date = $2::date
+	`
+
+	for _, date := range futureDates {
+		originalDate := date.Format("2006-01-02")
+		if _, err := tx.Exec(ctx, shiftReportsQuery, childIDs, originalDate); err != nil {
+			return fmt.Errorf("failed to shift nutrition reports: %w", err)
+		}
+		if _, err := tx.Exec(ctx, shiftStatusesQuery, childIDs, originalDate); err != nil {
+			return fmt.Errorf("failed to shift menu statuses: %w", err)
+		}
+	}
+
+	// Commit transaction
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("failed to commit transaction: %w", err)
+	}
+
+	return nil
 }
 
 // ================================== HELPER FUNCTION ===================================

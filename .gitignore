@@ -30,3 +30,8 @@
 
 # Documentation
 .github/CICD_SECRETS.md
+
+# Load testing sensitive tokens & run outputs
+load-tests/data/test-tokens.json
+load-tests/hasil/*.json
+load-tests/hasil/*.html

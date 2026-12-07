@@ -2013,6 +2013,7 @@ Dihasilkan ketika **seluruh anak** terblokir secara klinis (`need_catatan_dokter
 {
     "id": "...",
     "created_at": "...",
+    "can_skip_day": true,
     "recipes": [
         {
             "id": "...",
@@ -2027,6 +2028,8 @@ Dihasilkan ketika **seluruh anak** terblokir secara klinis (`need_catatan_dokter
 }
 ```
 
+`can_skip_day` sejajar dengan `recipes` dan dihitung berdasarkan `report_date` milik `report_id`. Nilainya `false` jika minimal satu resep dari salah satu anak aktif dengan `mother_profile_id` yang sama memiliki `portions_consumed > 0`; jika tidak ada, nilainya `true`. Endpoint ini hanya mengembalikan indikator dan tidak menghapus atau menggeser menu.
+
 - **Response Error**:
 
 | Status | Kasus                              |
@@ -2039,9 +2042,67 @@ Dihasilkan ketika **seluruh anak** terblokir secara klinis (`need_catatan_dokter
 
 ---
 
+### 41. Skip Menu Hari Ini dan Shift Menu Berikutnya
+
+- **Method & Path**: `POST /menu/skip-today`
+- **Authorization**: JWT wajib (Mother atau Caregiver dengan akses)
+- **Request Body**:
+
+```json
+{
+    "target_date": "2026-11-10"
+}
+```
+
+- **Validasi**:
+    - `target_date` wajib, format `YYYY-MM-DD`
+    - Operasi dilakukan untuk **seluruh anak aktif** milik ibu tersebut
+
+- **Logika**:
+
+Untuk setiap anak aktif milik ibu, sistem melakukan operasi transaksional:
+
+1. **Hapus menu `target_date`**:
+    - `child_nutrition_reports` dengan `report_date = target_date`
+    - `child_nutrition_recipes` (cascade delete dari reports)
+    - `child_menu_statuses` dengan `menu_date = target_date`
+    - `recipes` yang menjadi orphan (tidak digunakan laporan lain) beserta `main_ingredients` dan `recipe_spices` (cascade delete)
+
+2. **Shift menu ke depan** (mundur 1 hari):
+    - Semua `child_nutrition_reports` dengan `report_date > target_date` diupdate: `report_date = report_date - 1 day`
+    - Semua `child_menu_statuses` dengan `menu_date > target_date` diupdate: `menu_date = menu_date - 1 day`
+
+**Catatan Penting**:
+
+- Endpoint ini **tidak memvalidasi** `portions_consumed`. UI bertanggung jawab hanya memanggil endpoint ini jika `can_skip_day = true` (tidak ada porsi yang dikonsumsi).
+- Status blocked (`need_catatan_dokter`/`refer_urgent`) juga akan dihapus.
+- Operasi bersifat **atomic**: semua anak berhasil atau tidak sama sekali.
+
+- **Response Body (200 OK)**:
+
+```json
+{
+    "status": "success",
+    "message": "Menu hari ini berhasil dihapus dan menu berikutnya dimajukan",
+    "affected_children": 2,
+    "target_date": "2026-11-10"
+}
+```
+
+- **Response Error**:
+
+| Status | Kasus                                                         |
+| ------ | ------------------------------------------------------------- |
+| 400    | `target_date` tidak valid atau format salah                   |
+| 401    | Token tidak ada/tidak valid                                   |
+| 404    | Mother tidak memiliki anak aktif                              |
+| 500    | Internal server error (termasuk kegagalan transaksi database) |
+
+---
+
 ## 6. Modul: Photos & Contacts
 
-### 41. Get list teman (contacts)
+### 42. Get list teman (contacts)
 
 - **Method & Path**: `GET /mother-profiles/contacts`
 - **Path Params**: `-` (tidak ada)
@@ -2066,7 +2127,7 @@ Dihasilkan ketika **seluruh anak** terblokir secara klinis (`need_catatan_dokter
 | ------ | ----------------------------------------------- |
 | 403    | `mother_profile_id` bukan milik user yang login |
 
-### 42. Hapus teman
+### 43. Hapus teman
 
 - **Method & Path**: `DELETE /contacts/{contact_id}`
 - **Path Params**: `contact_id` (UUID)
@@ -2082,7 +2143,7 @@ Dihasilkan ketika **seluruh anak** terblokir secara klinis (`need_catatan_dokter
 
 - **Catatan**: hard delete (tabel `contacts` tidak punya `deleted_at`). Jika implementasi endpoint 49 membuat baris dua arah (lihat catatan di 62), pertimbangkan apakah delete ini perlu ikut menghapus baris pasangannya juga (baris di sisi teman) — perlu didiskusikan terpisah.
 
-### 43. Get foto anak milik mother [FIX v6]
+### 44. Get foto anak milik mother [FIX v6]
 
 - **Method & Path**: `GET /mother-profiles/child-photos`
 - **Path Params**: `-` (tidak ada)
@@ -2112,7 +2173,7 @@ Dihasilkan ketika **seluruh anak** terblokir secara klinis (`need_catatan_dokter
 | ------ | ----------------------------------------------- |
 | 403    | `mother_profile_id` bukan milik user yang login |
 
-### 44. Get foto anak dari suatu contact
+### 45. Get foto anak dari suatu contact
 
 - **Method & Path**: `GET /contacts/{contact_id}/child-photos`
 - **Path Params**: `contact_id` (UUID)
@@ -2138,7 +2199,7 @@ Dihasilkan ketika **seluruh anak** terblokir secara klinis (`need_catatan_dokter
 | ------ | ---------------------------------------- |
 | 403    | `contact_id` bukan milik user yang login |
 
-### 45. Get semua foto (gabungan 39+40)
+### 46. Get semua foto (gabungan 39+40)
 
 - **Method & Path**: `GET /mother-profiles/child-photos/all`
 - **Path Params**: `-` (tidak ada)
@@ -2164,7 +2225,7 @@ Dihasilkan ketika **seluruh anak** terblokir secara klinis (`need_catatan_dokter
 | ------ | --------------------------- |
 | 403    | bukan milik user yang login |
 
-### 46. Get detail foto
+### 47. Get detail foto
 
 - **Method & Path**: `GET /child-photos/{child_photo_id}`
 - **Path Params**: `child_photo_id` (UUID)
@@ -2190,7 +2251,7 @@ Dihasilkan ketika **seluruh anak** terblokir secara klinis (`need_catatan_dokter
 | 403    | bukan milik user yang login |
 | 404    | tidak ditemukan             |
 
-### 47. Tambah foto (POV mother) [FIX v6]
+### 48. Tambah foto (POV mother) [FIX v6]
 
 - **Method & Path**: `POST /children/{child_id}/photos/mother`
 - **Path Params**: `child_id` (UUID)
@@ -2237,7 +2298,7 @@ Dihasilkan ketika **seluruh anak** terblokir secara klinis (`need_catatan_dokter
             - Jika selisih hari kalender == `0` hari (sudah mengunggah foto sebelumnya pada hari kalender yang sama), nilai `streak_count` tetap (tidak bertambah).
             - Kolom `children.last_streak_date` di-update ke tanggal kalender tersebut.
 
-### 48. Tambah foto (POV caregiver) [FIX v6]
+### 49. Tambah foto (POV caregiver) [FIX v6]
 
 - **Method & Path**: `POST /children/{child_id}/photos/caregiver`
 - **Path Params**: `child_id` (UUID)
@@ -2271,7 +2332,7 @@ Dihasilkan ketika **seluruh anak** terblokir secara klinis (`need_catatan_dokter
     - `is_review_required` wajib `true` untuk upload dari caregiver; `visibility` otomatis memakai default kolom (`private`).
     - Mengikuti aturan perhitungan streak harian yang identik dengan Endpoint 47 menggunakan tanggal kalender `photo_date` (atau fallback `utils.TodayWIB()`).
 
-### 49. [BARU] Tambah contact/teman
+### 50. [BARU] Tambah contact/teman
 
 - **Method & Path**: `POST /mother-profiles/contacts`
 - **Authorization**: `mother_profile_id` didapat dari token
@@ -2301,7 +2362,7 @@ Dihasilkan ketika **seluruh anak** terblokir secara klinis (`need_catatan_dokter
     - Ini adalah **satu-satunya cara** untuk menambahkan contact/teman di sistem. Endpoint add contact langsung menggunakan `mother_profile_id` (UUID) ditiadakan.
     - Relasi pertemanan bersifat **mutual/dua arah** — satu panggilan endpoint ini akan me-resolve `friend_code` ke UUID pemiliknya lalu otomatis insert **dua baris** (`(mother_profile_id, related_mother_profile_id)` dan sebaliknya `(related_mother_profile_id, mother_profile_id)`) supaya kedua mother langsung saling melihat satu sama lain di list contacts masing-masing (endpoint 41). Hubungan pertemanan tidak memerlukan approval (instant mutual).
 
-### 50. Edit foto
+### 51. Edit foto
 
 - **Method & Path**: `PATCH /children/{child_id}/photos/{child_photo_id}`
 - **Authorization**: mother pemilik anak di foto tsb, ATAU (khusus field `is_review_required`) mother yang sedang me-review foto dari caregiver
@@ -2338,7 +2399,7 @@ Dihasilkan ketika **seluruh anak** terblokir secara klinis (`need_catatan_dokter
 
 - **Catatan**: celah dari v2 — tidak ada cara mengubah caption/visibility setelah upload, atau menandai foto dari caregiver sudah di-review.
 
-### 51. [BARU] Hapus foto
+### 52. [BARU] Hapus foto
 
 - **Method & Path**: `DELETE /child-photos/{child_photo_id}`
 - **Authorization**: mother pemilik anak di foto tsb
@@ -2359,7 +2420,7 @@ Dihasilkan ketika **seluruh anak** terblokir secara klinis (`need_catatan_dokter
 
 ## 7. Modul: Caregiver
 
-### 52. Get list akses caregiver (POV mother)
+### 53. Get list akses caregiver (POV mother)
 
 - **Method & Path**: `GET /mother-profiles/caregiver-engagements`
 - **Path Params**: `-` (tidak ada)
@@ -2412,7 +2473,7 @@ WHERE c.mother_profile_id = ?
   AND ce.deleted_at IS NULL;
 ```
 
-### 53. [BARU] Get riwayat akses caregiver yang sudah dicabut (POV mother)
+### 54. [BARU] Get riwayat akses caregiver yang sudah dicabut (POV mother)
 
 - **Method & Path**: `GET /mother-profiles/caregiver-engagements/revoked`
 - **Authorization**: sama seperti endpoint 52
@@ -2429,7 +2490,7 @@ WHERE c.mother_profile_id = ?
 - **Contoh query**: sama seperti endpoint 52, ganti baris terakhir jadi `AND ce.deleted_at IS NOT NULL;`
 - **Catatan**: celah dari v3 — endpoint 52 hanya menampilkan akses yang masih aktif, tidak ada cara melihat riwayat caregiver yang aksesnya sudah dicabut.
 
-### 54. Hapus akses caregiver
+### 55. Hapus akses caregiver
 
 - **Method & Path**: `DELETE /caregiver-engagements/{caregiver_engagement_id}`
 - **Path Params**: `caregiver_engagement_id` (UUID)
@@ -2445,7 +2506,7 @@ WHERE c.mother_profile_id = ?
 
 - **Catatan**: soft delete — set `caregiver_engagements.deleted_at = now()`.
 
-### 55. Get profil caregiver [FIX]
+### 56. Get profil caregiver [FIX]
 
 - **Method & Path**: `GET /caregiver-profiles`
 - **Authorization**: `user_id` diambil dari token
@@ -2476,7 +2537,7 @@ WHERE c.mother_profile_id = ?
 
 ## 8. Modul: Medical
 
-### 56. Get list medical_notes (aktif atau riwayat)
+### 57. Get list medical_notes (aktif atau riwayat)
 
 - **Method & Path**: `GET /medical-notes`
 - **Auth**: wajib login; data dibatasi ke anak milik mother profile pengguna.
@@ -2521,7 +2582,7 @@ WHERE c.mother_profile_id = ?
 
 - **Catatan [FIX v6]**: Filter `status` menggunakan `end_date`. Filter `month` mencocokkan `start_date` (`DATE`) bukan `created_at`. Sorting: data diurutkan berdasarkan `created_at DESC` (terbaru dulu).
 
-### 57. Get riwayat medical_notes
+### 58. Get riwayat medical_notes
 
 Endpoint yang sama dengan endpoint 56; gunakan `status=history`.
 
@@ -2534,7 +2595,7 @@ Endpoint yang sama dengan endpoint 56; gunakan `status=history`.
 
 - **Response Error**: sama dengan endpoint 56.
 
-### 58. Get rincian medical_notes [FIX v6]
+### 59. Get rincian medical_notes [FIX v6]
 
 - **Method & Path**: `GET /medical-notes/{medical_note_id}`
 - **Auth**: divalidasi lewat `medical_note_id` -> pastikan `child_id` pemilik note tsb dimiliki oleh mother/caregiver yang login.
@@ -2597,7 +2658,7 @@ Endpoint yang sama dengan endpoint 56; gunakan `status=history`.
 
 - **Catatan**: Field tanggal pada response diformat `DD-MM-YYYY`. `max_sugar`, `max_sodium`, dan `max_liquid` nullable. Array `textures`, `restrictions` dan seluruh priority/target arrays dikembalikan sebagai array kosong bila tidak ada data. Response menggunakan `priority_ingredients` dan `priority_cooking_methods`; tidak ada field `mandatory_ingredients` pada model response aktif.
 
-### 59. Tambah catatan dokter [FIX v6]
+### 60. Tambah catatan dokter [FIX v6]
 
 - **Method & Path**: `POST /medical-notes`
 - **Path Params**: `-` (tidak ada)
@@ -2670,7 +2731,7 @@ Endpoint yang sama dengan endpoint 56; gunakan `status=history`.
 
 - **Catatan**: Tanggal request harus `DD-MM-YYYY` (format `models.DateLayout`). Field wajib mencakup `child_id`, `doctor_name`, `str_number`, `start_date`, `end_date`, `textures` minimal satu nilai, `primary_intervention_goal`, `evaluation_date`, `evaluation_target`, serta tepat empat target nutrisi unik (`calorie`, `protein`, `fat`, `carbohydrate`). `max_sugar`, `max_sodium`, `max_liquid`, priority items, dan restriction arrays opsional. Batas panjang nama dokter/STR tidak divalidasi oleh handler yang ditinjau.
 
-### 60. Edit catatan dokter [FIX v6]
+### 61. Edit catatan dokter [FIX v6]
 
 - **Method & Path**: `PATCH /medical-notes/{medical_note_id}`
 - **Authorization**: sama seperti endpoint 58 (validasi ownership)
@@ -2742,7 +2803,7 @@ Endpoint yang sama dengan endpoint 56; gunakan `status=history`.
 
 - **Catatan**: Tanggal yang dikirim harus `DD-MM-YYYY`. PATCH hanya mengubah field yang diberikan; namun pointer scalar yang dikirim `null` tidak dapat dibedakan dari tidak dikirim dan tidak menghapus nilai nullable. `daily_nutrition_targets`, `priority_ingredients`, `priority_cooking_methods`, `textures`, dan kategori `restrictions` menggunakan replace-all bila properti tersebut diberikan. `daily_nutrition_targets` tetap harus berisi tepat empat nutrient unik yang valid.
 
-### 61. Hapus catatan dokter
+### 62. Hapus catatan dokter
 
 - **Method & Path**: `DELETE /medical-notes/{medical_note_id}`
 - **Authorization**: sama seperti endpoint 58 (validasi ownership)
@@ -2764,7 +2825,7 @@ Endpoint yang sama dengan endpoint 56; gunakan `status=history`.
 
 ## 9. Modul: Notification
 
-### 62. Get seluruh notifikasi [FIX]
+### 63. Get seluruh notifikasi [FIX]
 
 - **Method & Path [FIX]**: `GET /notifications`
 - **Path Params**: `-` (tidak ada)
@@ -2785,7 +2846,7 @@ Endpoint yang sama dengan endpoint 56; gunakan `status=history`.
 ]
 ```
 
-### 63. Get notifikasi terbaru
+### 64. Get notifikasi terbaru
 
 - **Method & Path**: `GET /notifications/latest`
 - **Path Params**: `-` (tidak ada)
@@ -2813,7 +2874,7 @@ Endpoint yang sama dengan endpoint 56; gunakan `status=history`.
 
 ## 10. Modul: Dashboard (gabungan)
 
-### 64. Get seluruh anak + tinggi, berat, skor KPSP, protein
+### 65. Get seluruh anak + tinggi, berat, skor KPSP, protein
 
 - **Method & Path**: `GET /dashboard/children`
 - **Path Params**: `-` (tidak ada)
@@ -2885,7 +2946,7 @@ Berdasarkan parameter warna dari ketiga status (Hijau = Normal/Sesuai/Baik, Kuni
 
 ## 11. Modul: Checkin
 
-### 65. Generate Checkin QR Token (POV Ibu)
+### 66. Generate Checkin QR Token (POV Ibu)
 
 - **Method & Path [BARU]**: `POST /checkin/generate`
 - **Authorization**: `Bearer <token>` (Ibu)
@@ -2908,7 +2969,7 @@ Berdasarkan parameter warna dari ketiga status (Hijau = Normal/Sesuai/Baik, Kuni
 }
 ```
 
-### 66. Validate Checkin QR (POV Caregiver)
+### 67. Validate Checkin QR (POV Caregiver)
 
 - **Method & Path [BARU]**: `POST /checkin/validate`
 - **Authorization**: `Bearer <token>` (Caregiver)
@@ -2944,7 +3005,7 @@ Berdasarkan parameter warna dari ketiga status (Hijau = Normal/Sesuai/Baik, Kuni
 
 ## 12. Modul: Images (Upload R2)
 
-### 67. [BARU] Dapatkan URL Presign untuk Upload Gambar ke R2
+### 68. [BARU] Dapatkan URL Presign untuk Upload Gambar ke R2
 
 - **Method & Path**: `POST /images/presign-upload`
 - **Authorization**: `user_id` diambil dari token
@@ -2988,7 +3049,7 @@ Berdasarkan parameter warna dari ketiga status (Hijau = Normal/Sesuai/Baik, Kuni
 
 ## 13. Modul: Meal Alarm
 
-### 68. [BARU] Get daftar 5 alarm makan ibu
+### 69. [BARU] Get daftar 5 alarm makan ibu
 
 - **Method & Path**: `GET /profile/alarms`
 - **Authorization**: `user_id` diambil dari token (harus memiliki `mother_profiles`)
@@ -3045,7 +3106,7 @@ Berdasarkan parameter warna dari ketiga status (Hijau = Normal/Sesuai/Baik, Kuni
 | 403    | User login tidak memiliki profil mother |
 | 500    | Terjadi kesalahan internal server       |
 
-### 69. [BARU] Toggle status on/off alarm makan
+### 70. [BARU] Toggle status on/off alarm makan
 
 - **Method & Path**: `PATCH /profile/alarms/{meal_time}`
 - **Authorization**: `user_id` diambil dari token (harus memiliki `mother_profiles`)
@@ -3074,7 +3135,7 @@ Berdasarkan parameter warna dari ketiga status (Hijau = Normal/Sesuai/Baik, Kuni
 | 404 | Alarm dengan `meal_time` tersebut tidak ada |
 | 500 | Terjadi kesalahan internal server |
 
-## Ringkasan Semua Endpoint (1-69)
+## Ringkasan Semua Endpoint (1-70)
 
 | #   | Modul                    | Method & Path                                                                  | Ringkasan                                                                     |
 | --- | ------------------------ | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
@@ -3118,34 +3179,35 @@ Berdasarkan parameter warna dari ketiga status (Hijau = Normal/Sesuai/Baik, Kuni
 | 38  | Child Nutrition          | `GET /children/{child_id}/nutrition-reports/today/shopping`                    | [BARU] Get menu hari ini + shopping list (POV caregiver)                      |
 | 39  | Child Nutrition          | `POST /menu/generate/from-child`                                               | [BARU] Generate menu dari AI Food Engine (opsional start_date) [FIX v6]       |
 | 40  | Child Nutrition          | `GET /children/{child_id}/nutrition-reports/{report_id}`                       | [BARU] Get report menu by ID                                                  |
-| 41  | Photos & Contacts        | `GET /mother-profiles/contacts`                                                | Get list teman (contacts)                                                     |
-| 42  | Photos & Contacts        | `DELETE /contacts/{contact_id}`                                                | Hapus teman                                                                   |
-| 43  | Photos & Contacts        | `GET /mother-profiles/child-photos`                                            | Get foto anak milik mother (Timeline harian / Carousel / All) [FIX v6]        |
-| 44  | Photos & Contacts        | `GET /contacts/{contact_id}/child-photos`                                      | Get foto anak dari suatu contact                                              |
-| 45  | Photos & Contacts        | `GET /mother-profiles/child-photos/all`                                        | Get semua foto (gabungan 39+40)                                               |
-| 46  | Photos & Contacts        | `GET /child-photos/{child_photo_id}`                                           | Get detail foto                                                               |
-| 47  | Photos & Contacts        | `POST /children/{child_id}/photos/mother`                                      | Tambah foto (POV mother, streak photo_date) [FIX v6]                          |
-| 48  | Photos & Contacts        | `POST /children/{child_id}/photos/caregiver`                                   | Tambah foto (POV caregiver, streak photo_date) [FIX v6]                       |
-| 49  | Photos & Contacts        | `POST /mother-profiles/contacts`                                               | [BARU] Tambah contact/teman via friend code                                   |
-| 50  | Photos & Contacts        | `PATCH /children/{child_id}/photos/{child_photo_id}`                           | [BARU] Edit foto                                                              |
-| 51  | Photos & Contacts        | `DELETE /child-photos/{child_photo_id}`                                        | [BARU] Hapus foto                                                             |
-| 52  | Caregiver                | `GET /mother-profiles/caregiver-engagements`                                   | Get list akses caregiver (POV mother)                                         |
-| 53  | Caregiver                | `GET /mother-profiles/caregiver-engagements/revoked`                           | [BARU] Get riwayat akses caregiver yang sudah dicabut (POV mother)            |
-| 54  | Caregiver                | `DELETE /caregiver-engagements/{caregiver_engagement_id}`                      | Hapus akses caregiver                                                         |
-| 55  | Caregiver                | `GET /caregiver-profiles`                                                      | Get profil caregiver [FIX]                                                    |
-| 56  | Medical                  | `GET /medical-notes`                                                           | Get list medical_notes aktif per anak (filter month pada start_date) [FIX v6] |
-| 57  | Medical                  | `GET /medical-notes`                                                           | Get riwayat medical_notes [FIX v6]                                            |
-| 58  | Medical                  | `GET /medical-notes/{medical_note_id}`                                         | Get rincian medical_notes                                                     |
-| 59  | Medical                  | `POST /medical-notes`                                                          | Tambah catatan dokter                                                         |
-| 60  | Medical                  | `PATCH /medical-notes/{medical_note_id}`                                       | [BARU] Edit catatan dokter                                                    |
-| 61  | Medical                  | `DELETE /medical-notes/{medical_note_id}`                                      | [BARU] Hapus catatan dokter                                                   |
-| 62  | Notification             | `GET /notifications`                                                           | Get seluruh notifikasi [FIX]                                                  |
-| 63  | Notification             | `GET /notifications/latest`                                                    | Get notifikasi terbaru                                                        |
-| 64  | Dashboard (gabungan)     | `GET /dashboard/children`                                                      | Get seluruh anak + pertumbuhan, KPSP, gizi & streak valid [FIX v6]            |
-| 65  | Checkin                  | `POST /checkin/generate`                                                       | Generate Checkin QR Token (POV Ibu)                                           |
-| 66  | Checkin                  | `POST /checkin/validate`                                                       | Validate Checkin QR (POV Caregiver)                                           |
-| 67  | Images                   | `POST /images/presign-upload`                                                  | [BARU] Dapatkan URL Presign untuk Upload Gambar ke R2                         |
-| 68  | Meal Alarm               | `GET /profile/alarms`                                                          | [BARU] Get daftar 5 alarm makan ibu                                           |
-| 69  | Meal Alarm               | `PATCH /profile/alarms/{meal_time}`                                            | [BARU] Toggle status on/off alarm makan                                       |
+| 41  | Child Nutrition          | `POST /menu/skip-today`                                                        | [BARU] Skip menu hari ini + shift menu berikutnya mundur 1 hari               |
+| 42  | Photos & Contacts        | `GET /mother-profiles/contacts`                                                | Get list teman (contacts)                                                     |
+| 43  | Photos & Contacts        | `DELETE /contacts/{contact_id}`                                                | Hapus teman                                                                   |
+| 44  | Photos & Contacts        | `GET /mother-profiles/child-photos`                                            | Get foto anak milik mother (Timeline harian / Carousel / All) [FIX v6]        |
+| 45  | Photos & Contacts        | `GET /contacts/{contact_id}/child-photos`                                      | Get foto anak dari suatu contact                                              |
+| 46  | Photos & Contacts        | `GET /mother-profiles/child-photos/all`                                        | Get semua foto (gabungan 39+40)                                               |
+| 47  | Photos & Contacts        | `GET /child-photos/{child_photo_id}`                                           | Get detail foto                                                               |
+| 48  | Photos & Contacts        | `POST /children/{child_id}/photos/mother`                                      | Tambah foto (POV mother, streak photo_date) [FIX v6]                          |
+| 49  | Photos & Contacts        | `POST /children/{child_id}/photos/caregiver`                                   | Tambah foto (POV caregiver, streak photo_date) [FIX v6]                       |
+| 50  | Photos & Contacts        | `POST /mother-profiles/contacts`                                               | [BARU] Tambah contact/teman via friend code                                   |
+| 51  | Photos & Contacts        | `PATCH /children/{child_id}/photos/{child_photo_id}`                           | [BARU] Edit foto                                                              |
+| 52  | Photos & Contacts        | `DELETE /child-photos/{child_photo_id}`                                        | [BARU] Hapus foto                                                             |
+| 53  | Caregiver                | `GET /mother-profiles/caregiver-engagements`                                   | Get list akses caregiver (POV mother)                                         |
+| 54  | Caregiver                | `GET /mother-profiles/caregiver-engagements/revoked`                           | [BARU] Get riwayat akses caregiver yang sudah dicabut (POV mother)            |
+| 55  | Caregiver                | `DELETE /caregiver-engagements/{caregiver_engagement_id}`                      | Hapus akses caregiver                                                         |
+| 56  | Caregiver                | `GET /caregiver-profiles`                                                      | Get profil caregiver [FIX]                                                    |
+| 57  | Medical                  | `GET /medical-notes`                                                           | Get list medical_notes aktif per anak (filter month pada start_date) [FIX v6] |
+| 58  | Medical                  | `GET /medical-notes`                                                           | Get riwayat medical_notes [FIX v6]                                            |
+| 59  | Medical                  | `GET /medical-notes/{medical_note_id}`                                         | Get rincian medical_notes                                                     |
+| 60  | Medical                  | `POST /medical-notes`                                                          | Tambah catatan dokter                                                         |
+| 61  | Medical                  | `PATCH /medical-notes/{medical_note_id}`                                       | [BARU] Edit catatan dokter                                                    |
+| 62  | Medical                  | `DELETE /medical-notes/{medical_note_id}`                                      | [BARU] Hapus catatan dokter                                                   |
+| 63  | Notification             | `GET /notifications`                                                           | Get seluruh notifikasi [FIX]                                                  |
+| 64  | Notification             | `GET /notifications/latest`                                                    | Get notifikasi terbaru                                                        |
+| 65  | Dashboard (gabungan)     | `GET /dashboard/children`                                                      | Get seluruh anak + pertumbuhan, KPSP, gizi & streak valid [FIX v6]            |
+| 66  | Checkin                  | `POST /checkin/generate`                                                       | Generate Checkin QR Token (POV Ibu)                                           |
+| 67  | Checkin                  | `POST /checkin/validate`                                                       | Validate Checkin QR (POV Caregiver)                                           |
+| 68  | Images                   | `POST /images/presign-upload`                                                  | [BARU] Dapatkan URL Presign untuk Upload Gambar ke R2                         |
+| 69  | Meal Alarm               | `GET /profile/alarms`                                                          | [BARU] Get daftar 5 alarm makan ibu                                           |
+| 70  | Meal Alarm               | `PATCH /profile/alarms/{meal_time}`                                            | [BARU] Toggle status on/off alarm makan                                       |
 
 ---

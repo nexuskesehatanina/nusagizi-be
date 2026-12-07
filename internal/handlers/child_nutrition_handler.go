@@ -506,3 +506,45 @@ func (h *ChildNutritionHandler) ReuseRecipe(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{"message": "Recipe reused successfully"})
 }
+
+// SkipMenuToday (Endpoint: 41)
+func (h *ChildNutritionHandler) SkipMenuToday(c *gin.Context) {
+	v, exists := c.Get("user")
+	requester, ok := v.(*models.User)
+	if !exists || !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": gin.H{"code": "UNAUTHORIZED", "message": "user not found in context"}})
+		return
+	}
+
+	var req struct {
+		TargetDate string `json:"target_date" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "target_date is required"}})
+		return
+	}
+
+	targetDate, err := time.Parse("2006-01-02", req.TargetDate)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": "invalid date format, expected YYYY-MM-DD"}})
+		return
+	}
+
+	affectedChildren, err := h.service.SkipMenuToday(c.Request.Context(), requester.ID, targetDate)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": gin.H{"code": "NOT_FOUND", "message": "mother has no active children"}})
+			return
+		}
+		slog.Error("SkipMenuToday failed", "error", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "INTERNAL_ERROR", "message": err.Error()}})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"status":            "success",
+		"message":           "Menu hari ini berhasil dihapus dan menu berikutnya dimajukan",
+		"affected_children": affectedChildren,
+		"target_date":       req.TargetDate,
+	})
+}
