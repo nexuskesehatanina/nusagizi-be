@@ -1,0 +1,2 @@
+# Folder untuk menyimpan output run k6 (summary JSON, raw JSON, dan laporan HTML).
+# Isi folder ini di-ignore oleh .gitignore.

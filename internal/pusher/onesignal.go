@@ -34,7 +34,14 @@ func NewClient(appId, apiKey string) *Client {
 
 // Send dispatches notifications via OneSignal to external user IDs in batches.
 func (c *Client) Send(ctx context.Context, userIDs []string, n models.Notif) error {
-	if c == nil || len(userIDs) == 0 || c.appId == "" || c.apiKey == "" {
+	if c == nil || len(userIDs) == 0 {
+		return nil
+	}
+	if c.appId == "" || c.apiKey == "" {
+		slog.WarnContext(ctx, "onesignal push skipped: ONESIGNAL_APP_ID or ONESIGNAL_REST_API_KEY is not set",
+			"external_ids_count", len(userIDs),
+			"notif_type", n.Type,
+		)
 		return nil
 	}
 

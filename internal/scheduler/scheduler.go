@@ -21,7 +21,7 @@ type Scheduler struct {
 func New(menuSvc *services.MenuService, notifSvc *services.NotificationService) (*Scheduler, error) {
 	c := cron.New(
 		cron.WithLocation(utils.WIB()),
-		cron.WithChain(cron.Recover(cron.DiscardLogger)),
+		cron.WithChain(cron.Recover(cron.DefaultLogger)),
 	)
 
 	s := &Scheduler{
@@ -36,7 +36,7 @@ func New(menuSvc *services.MenuService, notifSvc *services.NotificationService) 
 		name string
 	}{
 		{
-			"08 22 * * *", // 00:00 WIB
+			"0 0 * * *", // 00:00 WIB
 			func(ctx context.Context) error {
 				if s.menuSvc != nil {
 					return s.menuSvc.RunDailyMenuCron(ctx)
