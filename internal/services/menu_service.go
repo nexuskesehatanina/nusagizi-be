@@ -766,9 +766,12 @@ func (s *MenuService) RunDailyMenuCron(ctx context.Context) error {
 	for _, profile := range profiles {
 
 		// Kode asli (komentar untuk testing):
-		if profile.LastMenuGenerateDate != nil &&
-			today.Sub(*profile.LastMenuGenerateDate) < 7*24*time.Hour {
-			continue
+		if profile.LastMenuGenerateDate != nil {
+			lastWIB := utils.StartOfDayWIB(profile.LastMenuGenerateDate.In(utils.WIB()))
+			daysDiff := int(today.Sub(lastWIB).Hours() / 24)
+			if daysDiff < 7 {
+				continue
+			}
 		}
 
 		// TESTING: jika last_menu_generate_date bernilai NULL, maka skip generate menu

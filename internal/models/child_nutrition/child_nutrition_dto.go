@@ -19,9 +19,11 @@ type RecipeResponse struct {
 }
 
 type MenuResponse struct {
-	ID        uuid.UUID        `json:"id"`
-	CreatedAt time.Time        `json:"created_at"`
-	Recipes   []RecipeResponse `json:"recipes"`
+	ID         uuid.UUID        `json:"id"`
+	CreatedAt  time.Time        `json:"created_at"`
+	ReportDate time.Time        `json:"-"`
+	CanSkipDay *bool            `json:"can_skip_day,omitempty"`
+	Recipes    []RecipeResponse `json:"recipes"`
 }
 
 type ShoppingListItem struct {

@@ -217,6 +217,7 @@ func main() {
 		protected.GET("/menu/daily-shop", childNutriHandler.GetDailyShopIngredients)
 		protected.GET("/children/:child_id/nutrition-reports/today/shopping", childNutriHandler.GetTodayMenuShopping)
 		protected.POST("/menu/generate/from-child", menuHandler.GenerateFromChild)
+		protected.POST("/menu/skip-today", childNutriHandler.SkipMenuToday)
 
 		// Modul 6: Photos & Contacts
 		protected.GET("/mother-profiles/contacts", photosContactsHandler.GetContacts)

@@ -25,7 +25,9 @@ services:
     environment:
       APP_ENV: staging
       PORT: 8080
-      DATABASE_URL: postgres://${POSTGRES_USER:-nusagizi}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB_STAGING:-nusagizi_staging}?sslmode=disable
+      # DATABASE_URL is set as a full literal string in .env.staging on the VPS.
+      # Do NOT construct it here with ${VAR} substitution — Compose reads those from
+      # the host shell, not from env_file, so POSTGRES_PASSWORD would be blank in CI.
     ports:
       - "127.0.0.1:8081:8080"
     networks:
