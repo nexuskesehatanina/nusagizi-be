@@ -17,6 +17,10 @@ func NewEmailOTPService(verifier *auth0client.IDTokenVerifier, management *auth0
 }
 
 func (s *EmailOTPService) ConfirmEmail(ctx context.Context, idToken string) error {
+	if s.verifier == nil {
+		return errors.New("verifikasi email dinonaktifkan pada mode load test")
+	}
+
 	claims, err := s.verifier.Verify(idToken)
 	if err != nil {
 		return errors.New("id_token tidak valid")

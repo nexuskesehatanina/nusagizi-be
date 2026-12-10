@@ -33,5 +33,7 @@
 
 # Load testing sensitive tokens & run outputs
 load-tests/data/test-tokens.json
+load-tests/data/*.pem
+load-tests/data/*.b64
 load-tests/hasil/*.json
 load-tests/hasil/*.html

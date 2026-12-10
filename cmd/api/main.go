@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -23,6 +24,7 @@ import (
 	"nusagizi_be/internal/scheduler"
 	"nusagizi_be/internal/services"
 
+	"github.com/auth0/go-jwt-middleware/v3/validator"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -44,10 +46,10 @@ func main() {
 	}
 	defer pool.Close()
 
-	// 3. JWT validator
-	jwtValidator, err := auth.NewValidator(cfg.Auth0Domain, cfg.Auth0Audience)
+	// 3. JWT validator & Auth0 IDTokenVerifier
+	jwtValidator, idTokenVerifier, err := initAuthComponents(context.Background(), cfg)
 	if err != nil {
-		log.Fatal("Failed to create JWT validator:", err)
+		log.Fatal("Failed to initialize auth components:", err)
 	}
 
 	// 4. JWT middleware initialization
@@ -56,11 +58,6 @@ func main() {
 		log.Fatal("Failed to create JWT middleware:", err)
 	}
 
-	// Auth0 Clients for OTP
-	idTokenVerifier, err := auth0client.NewIDTokenVerifier(context.Background(), cfg.Auth0Domain, cfg.Auth0ClientID)
-	if err != nil {
-		log.Fatal("Failed to create IDTokenVerifier:", err)
-	}
 	managementClient := auth0client.NewManagementClient(cfg.Auth0Domain, cfg.M2MClientID, cfg.M2MClientSecret)
 
 	// Cloudflare R2 Client Init
@@ -293,4 +290,32 @@ func main() {
 	}
 
 	log.Println("Server exited properly")
+}
+
+func initAuthComponents(ctx context.Context, cfg *config.Config) (*validator.Validator, *auth0client.IDTokenVerifier, error) {
+	loadTestAuth, err := cfg.ValidateLoadTestAuth()
+	if err != nil {
+		return nil, nil, err
+	}
+
+	if loadTestAuth {
+		log.Println("WARNING: Load test JWT auth mode enabled (local RSA public key; Auth0 JWKS & IDTokenVerifier disabled)")
+		jwtValidator, err := auth.NewValidatorWithPublicKeyB64(cfg.Auth0Domain, cfg.Auth0Audience, cfg.LoadTestPublicKeyB64)
+		if err != nil {
+			return nil, nil, fmt.Errorf("create load test JWT validator: %w", err)
+		}
+		return jwtValidator, nil, nil
+	}
+
+	jwtValidator, err := auth.NewValidator(cfg.Auth0Domain, cfg.Auth0Audience)
+	if err != nil {
+		return nil, nil, fmt.Errorf("create JWT validator: %w", err)
+	}
+
+	idTokenVerifier, err := auth0client.NewIDTokenVerifier(ctx, cfg.Auth0Domain, cfg.Auth0ClientID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("create IDTokenVerifier: %w", err)
+	}
+
+	return jwtValidator, idTokenVerifier, nil
 }

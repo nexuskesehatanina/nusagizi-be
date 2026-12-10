@@ -1,17 +1,21 @@
 package config
 
 import (
+	"fmt"
 	"log"
 	"os"
+	"strings"
 
 	"github.com/joho/godotenv"
 )
 
 type Config struct {
-	DatabaseURL   string
-	Port          string
-	Auth0Domain   string
-	Auth0Audience string
+	AppEnv               string
+	DatabaseURL          string
+	Port                 string
+	Auth0Domain          string
+	Auth0Audience        string
+	LoadTestPublicKeyB64 string
 
 	// Auth0 M2M credentials (untuk Management API)
 	// To Validate claim "aud" in ID Token from app
@@ -50,10 +54,12 @@ func Load() (*Config, error) {
 	}
 
 	var config *Config = &Config{
-		DatabaseURL:   os.Getenv("DATABASE_URL"),
-		Port:          os.Getenv("PORT"),
-		Auth0Domain:   os.Getenv("AUTH0_DOMAIN"),
-		Auth0Audience: os.Getenv("AUTH0_AUDIENCE"),
+		AppEnv:               strings.TrimSpace(os.Getenv("APP_ENV")),
+		DatabaseURL:          os.Getenv("DATABASE_URL"),
+		Port:                 os.Getenv("PORT"),
+		Auth0Domain:          os.Getenv("AUTH0_DOMAIN"),
+		Auth0Audience:        os.Getenv("AUTH0_AUDIENCE"),
+		LoadTestPublicKeyB64: strings.TrimSpace(os.Getenv("LOADTEST_PUBLIC_KEY_B64")),
 
 		Auth0ClientID:     os.Getenv("CLIENT_ID"),
 		Auth0ClientSecret: os.Getenv("CLIENT_SECRET"),
@@ -80,4 +86,16 @@ func Load() (*Config, error) {
 	}
 
 	return config, nil
+}
+
+// ValidateLoadTestAuth reports whether local RSA public-key JWT validation is enabled.
+// It fails fast if LOADTEST_PUBLIC_KEY_B64 is configured outside the "staging" environment.
+func (c *Config) ValidateLoadTestAuth() (bool, error) {
+	if c.LoadTestPublicKeyB64 == "" {
+		return false, nil
+	}
+	if c.AppEnv != "staging" {
+		return false, fmt.Errorf("LOADTEST_PUBLIC_KEY_B64 is only allowed when APP_ENV=staging (got %q)", c.AppEnv)
+	}
+	return true, nil
 }
