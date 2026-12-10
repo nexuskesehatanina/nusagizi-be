@@ -25,14 +25,14 @@ Endpoint terpilih yang mewakili empat skenario pada Tabel 5.19 template laporan 
 
 ### 1.3 Out of Scope
 
-| Hal                                                                                                                                                        | Alasan                                                                                                                                                                       |
-| :--------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Stress, spike, dan soak testing                                                                                                                            | Diputuskan tidak dilakukan pada rancangan ini.                                                                                                                               |
-| Auth0 (login, `POST /confirm-email`, `POST /onboarding`)                                                                                                   | Layanan pihak ketiga; dikecualikan sesuai batasan template (Bab I, poin 5). Rawan HTTP 429.                                                                                  |
-| Cloudflare R2 (upload file biner)                                                                                                                          | Layanan pihak ketiga; k6 tidak melakukan `PUT` ke URL hasil presign.                                                                                                         |
-| OneSignal                                                                                                                                                  | Dinonaktifkan di staging (`ONESIGNAL_APP_ID` dan `ONESIGNAL_REST_API_KEY` dikosongkan).                                                                                      |
-| Endpoint destruktif (`DELETE /user`, `DELETE /children/:child_id`, `POST /menu/skip-today`, `POST /checkin/validate`, `DELETE /caregiver-engagements/:id`) | Merusak state data uji.                                                                                                                                                      |
-| `PATCH` dan `DELETE /growth-reports/:child_growth_report_id`                                                                                               | Handler membaca `c.Param("child_id")` yang tidak ada pada route (`cmd/api/main.go`), sehingga selalu `400`. Dicatat sebagai temuan endpoint testing, bukan target load test. |
+| Hal                                                                                                                                                        | Alasan                                                                                                                                                                                                      |
+| :--------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stress, spike, dan soak testing                                                                                                                            | Diputuskan tidak dilakukan pada rancangan ini.                                                                                                                                                              |
+| Auth0 (login, `POST /confirm-email`, `POST /onboarding`)                                                                                                   | Layanan pihak ketiga; dikecualikan sesuai batasan template (Bab I, poin 5). Rawan HTTP 429. Validasi JWT RS256 memakai **public key RSA lokal** (bagian 4.4), sehingga tidak ada akun yang dibuat di Auth0. |
+| Cloudflare R2 (upload file biner)                                                                                                                          | Layanan pihak ketiga; k6 tidak melakukan `PUT` ke URL hasil presign.                                                                                                                                        |
+| OneSignal                                                                                                                                                  | Dinonaktifkan di staging (`ONESIGNAL_APP_ID` dan `ONESIGNAL_REST_API_KEY` dikosongkan).                                                                                                                     |
+| Endpoint destruktif (`DELETE /user`, `DELETE /children/:child_id`, `POST /menu/skip-today`, `POST /checkin/validate`, `DELETE /caregiver-engagements/:id`) | Merusak state data uji.                                                                                                                                                                                     |
+| `PATCH` dan `DELETE /growth-reports/:child_growth_report_id`                                                                                               | Handler membaca `c.Param("child_id")` yang tidak ada pada route (`cmd/api/main.go`), sehingga selalu `400`. Dicatat sebagai temuan endpoint testing, bukan target load test.                                |
 
 > **Catatan sinkronisasi:** Proposal (subbab 1.3, 1.5, 3.8.5) dan template (subbab 1.5 poin 5, 3.9) masih menyebut stress dan soak testing. Bila scope diputuskan hanya load testing, kalimat pada dokumen tersebut perlu disesuaikan.
 
@@ -40,18 +40,18 @@ Endpoint terpilih yang mewakili empat skenario pada Tabel 5.19 template laporan 
 
 ## 2. Temuan Teknis dari Codebase yang Mempengaruhi Desain
 
-Temuan berikut menjadi dasar desain skenario dan bahan analisis hasil. Rujukan berupa path relatif repo pada commit `fd0c2afedf394b46b9e9a82bc06554075c227d99`.
+Temuan berikut menjadi dasar desain skenario dan bahan analisis hasil. Rujukan berupa path relatif repo pada commit `[ISI: hash commit]`.
 
-| Komponen                      | Kondisi Saat Ini                                                                                         | Rujukan                                                                            | Implikasi bagi Load Test                                                                                                                                          |
-| :---------------------------- | :------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Container backend (prod)      | CPU `0.8`, RAM `256M`, `GIN_MODE=release`                                                                | `docker-compose.prod.yml`                                                          | Staging memakai `0.8 CPU / 1G` (RAM lebih besar dari produksi); perbedaan dicatat sebagai limitation (bagian 9).                                                  |
-| Container PostgreSQL          | `postgres:16-alpine`, CPU `0.8`, RAM `512M`                                                              | `docker-compose.yml`                                                               | Gunakan database staging yang terpisah dari produksi.                                                                                                             |
-| Connection pool DB            | `pgxpool.NewWithConfig` tanpa `MaxConns`/`MinConns`                                                      | `internal/database/postgres.go`                                                    | Default `pgxpool` adalah `max(4, jumlah CPU)`; berpotensi menjadi bottleneck (query queueing); gejalanya terlihat sebagai response time yang naik pada fase hold. |
-| Timeout server                | `ReadTimeout 15s`, `WriteTimeout 15s`, `IdleTimeout 60s`                                                 | `cmd/api/main.go`                                                                  | Timeout client ke FastAPI adalah 60s, lebih besar dari `WriteTimeout`. Dicatat sebagai observasi pada skenario menu AI.                                           |
-| Middleware                    | `gin.Default()` (access log per request)                                                                 | `cmd/api/main.go`                                                                  | Menambah overhead I/O; diperhitungkan saat analisis CPU.                                                                                                          |
-| Autentikasi                   | Validasi JWT RS256 via JWKS Auth0 (cache 5 menit) dan `GetUserBySub` ke database pada **setiap request** | `internal/middleware/auth.middleware.go`, `internal/repository/user_repository.go` | Setiap request menambah satu query ke tabel `users`.                                                                                                              |
-| `GET /dashboard/children`     | 4 `LEFT JOIN LATERAL` + kalkulasi Z-score WHO di Go                                                      | `internal/repository/dashboard_repository.go`                                      | Hotspot read. Dugaan perlunya composite index `(child_id, created_at DESC)` hanya dapat dibuktikan pada data berukuran realistis (lihat bagian 4.3).              |
-| `PATCH /recipes/:id/complete` | Update porsi, makro harian, dan `streak_days`                                                            | `internal/services`                                                                | Hotspot write; hindari banyak VU pada satu `child_id` yang sama (row-level lock contention).                                                                      |
+| Komponen                      | Kondisi Saat Ini                                                                                                                                              | Rujukan                                                                                                                                                        | Implikasi bagi Load Test                                                                                                                                                                                                           |
+| :---------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Container backend (prod)      | CPU `0.8`, RAM `256M`, `GIN_MODE=release`                                                                                                                     | `docker-compose.prod.yml`                                                                                                                                      | Staging memakai `0.8 CPU / 1G` (RAM lebih besar dari produksi); perbedaan dicatat sebagai limitation (bagian 9).                                                                                                                   |
+| Container PostgreSQL          | `postgres:16-alpine`, CPU `0.8`, RAM `512M`                                                                                                                   | `docker-compose.yml`                                                                                                                                           | Gunakan database staging yang terpisah dari produksi.                                                                                                                                                                              |
+| Connection pool DB            | `pgxpool.NewWithConfig` tanpa `MaxConns`/`MinConns`                                                                                                           | `internal/database/postgres.go`                                                                                                                                | Default `pgxpool` adalah `max(4, jumlah CPU)`; berpotensi menjadi bottleneck (query queueing); gejalanya terlihat sebagai response time yang naik pada fase hold.                                                                  |
+| Timeout server                | `ReadTimeout 15s`, `WriteTimeout 15s`, `IdleTimeout 60s`                                                                                                      | `cmd/api/main.go`                                                                                                                                              | Timeout client ke FastAPI adalah 60s, lebih besar dari `WriteTimeout`. Dicatat sebagai observasi pada skenario menu AI.                                                                                                            |
+| Middleware                    | `gin.Default()` (access log per request)                                                                                                                      | `cmd/api/main.go`                                                                                                                                              | Menambah overhead I/O; diperhitungkan saat analisis CPU.                                                                                                                                                                           |
+| Autentikasi                   | Validasi JWT RS256 via JWKS dari `https://<AUTH0_DOMAIN>/` (skema `https://` hardcoded, cache 5 menit) dan `GetUserBySub` ke database pada **setiap request** | `internal/middleware/auth.middleware.go`, `internal/auth/validator.go`, `internal/auth/auth0client/jwks_verifier.go`, `internal/repository/user_repository.go` | Setiap request menambah satu query ke tabel `users`. Pada mode load test staging (env `LOADTEST_PUBLIC_KEY_B64`), `validator.go` membaca public key RSA lokal dan `NewIDTokenVerifier` di `cmd/api/main.go` dilewati saat startup. |
+| `GET /dashboard/children`     | 4 `LEFT JOIN LATERAL` + kalkulasi Z-score WHO di Go                                                                                                           | `internal/repository/dashboard_repository.go`                                                                                                                  | Hotspot read. Dugaan perlunya composite index `(child_id, created_at DESC)` hanya dapat dibuktikan pada data berukuran realistis (lihat bagian 4.3).                                                                               |
+| `PATCH /recipes/:id/complete` | Update porsi, makro harian, dan `streak_days`                                                                                                                 | `internal/services`                                                                                                                                            | Hotspot write; hindari banyak VU pada satu `child_id` yang sama (row-level lock contention).                                                                                                                                       |
 
 ---
 
@@ -116,12 +116,37 @@ Seluruh skenario memakai executor `ramping-arrival-rate` (_open model_) agar thr
 - **Volume realistis**: sekitar `1.000` pasangan ibu–anak (sama dengan DAU), masing-masing dengan riwayat pertumbuhan, laporan KPSP, menu 7 hari, resep, dan bookmark. Volume kecil tidak akan menampakkan biaya `LEFT JOIN LATERAL` dan efek index.
 - **Akun uji**: `40` akun ibu (sama dengan jumlah concurrent users, sehingga tidak ada dua session bersamaan yang memukul anak yang sama) dan `10` akun pengasuh yang terhubung via `caregiver_engagements`.
 - **Pemilihan akun**: berdasarkan `exec.scenario.iterationInTest % users.length` (stabil pada executor arrival-rate, tidak bergantung pada ID VU).
-- Kolom `auth0_id` pada seed (`seed-loadtest.sql`) harus sama dengan `sub` akun Auth0 uji.
+- Kolom `auth0_id` pada seed (`seed-loadtest.sql`) harus sama dengan klaim `sub` pada token uji: `auth0|loadtest-mother-01` s/d `40` dan `auth0|loadtest-caregiver-01` s/d `10`. Email dan username pada seed juga disamakan dengan klaim token agar tidak bentrok dengan constraint unique.
 - Parameter `date=YYYY-MM-DD` mengikuti hari run dan menu 7 hari harus mencakup tanggal tersebut.
 
-### 4.4 Authentication
+### 4.4 Authentication (JWT RS256 dengan Public Key Lokal)
 
-Token JWT asli dari Auth0 staging disiapkan sebelum run untuk 50 akun uji dan disimpan di `load-tests/data/test-tokens.json` (git-ignored). k6 membaca token saat tahap `init`. Pendekatan ini menguji alur RS256 dan JWKS secara nyata tanpa mengubah kode backend dan tanpa membanjiri endpoint token Auth0. Sebelum run, periksa masa berlaku (_expiry_) token agar tidak muncul `401` di tengah pengujian.
+Pengujian **tidak membuat akun apa pun di Auth0**. Token dibuat sendiri dengan kunci privat RSA, dan backend tetap melakukan validasi JWT RS256 penuh menggunakan **public key RSA lokal** melalui penyesuaian minimal khusus mode load test staging (`LOADTEST_PUBLIC_KEY_B64` pada `internal/auth/validator.go` dan melewati `NewIDTokenVerifier` pada `cmd/api/main.go`).
+
+Mekanisme:
+
+1. Sepasang kunci RSA 2048-bit dibuat sekali (private key tetap di laptop, git-ignored; public key PEM di-encode Base64 1-baris dan dipasang ke env `LOADTEST_PUBLIC_KEY_B64` pada `.env.staging`).
+2. `backend-staging` sudah memiliki dukungan env `LOADTEST_PUBLIC_KEY_B64` (hanya aktif bila `APP_ENV=staging`), lalu di-recreate.
+3. 50 token RS256 (40 ibu, 10 pengasuh) ditandatangani dengan kunci privat dan disimpan di `load-tests/data/test-tokens.json` (git-ignored). k6 membaca token saat tahap `init`.
+
+Syarat klaim token:
+
+| Klaim                                                                 | Nilai                                                               |
+| :-------------------------------------------------------------------- | :------------------------------------------------------------------ |
+| `iss`                                                                 | `https://<AUTH0_DOMAIN>/` (diakhiri `/`)                            |
+| `aud`                                                                 | Sama dengan `AUTH0_AUDIENCE` staging                                |
+| `sub`                                                                 | Sesuai seed (bagian 4.3)                                            |
+| `iat`                                                                 | ± 5 menit ke belakang, untuk menghindari selisih jam laptop dan VPS |
+| `exp`                                                                 | Sekarang + 24 jam                                                   |
+| `https://api.nusagizi.com/email`, `https://api.nusagizi.com/username` | Sama dengan data seed                                               |
+
+Klaim lain yang dibaca middleware harus dicocokkan lewat dry run: `GET /user` harus menghasilkan `200`.
+
+Catatan:
+
+- Generator token adalah alat bantu persiapan, bukan alat ukur.
+- Langkah operasional lengkap ada di `START_LOAD_TEST.md`.
+- Setelah pengujian selesai, env `LOADTEST_PUBLIC_KEY_B64` dihapus dari `.env.staging`, `backend-staging` di-recreate (tanpa perlu revert kode/image), dan kunci privat serta token dihapus.
 
 ### 4.5 Layanan Eksternal
 
@@ -167,13 +192,14 @@ flowchart LR
 ### 5.3 Setup di Staging (VPS)
 
 1. **Pakai staging yang sudah ada.** Tidak perlu membuat stack baru; `BASE_URL` = `https://stag-api.nusagizi.cloud` (tanpa tanda `/` di akhir).
-2. **Seed data.** Jalankan `seed-loadtest.sql` pada database staging. Pastikan `auth0_id` pada seed sama dengan `sub` akun Auth0 uji. Seed menimpa data staging, jadi backup dulu bila perlu.
-3. **Pencatatan CPU/RAM (opsional).** Perintah `docker stats` sudah bawaan Docker, bukan tool tambahan. Jalankan di VPS selama run, lalu hentikan dengan `Ctrl+C`:
+2. **Seed data.** Jalankan `seed-loadtest.sql` pada database staging. Pastikan `auth0_id` pada seed sama dengan `sub` token uji (bagian 4.4). Seed menimpa data staging, jadi backup dulu bila perlu.
+3. **Konfigurasi JWT Lokal.** Pasang public key RSA ke `LOADTEST_PUBLIC_KEY_B64` di `.env.staging`, deploy image staging mode load test, recreate `backend-staging`, lalu cek `docker logs` startup berhasil tanpa error validator/JWKS (bagian 4.4).
+4. **Pencatatan CPU/RAM (opsional).** Perintah `docker stats` sudah bawaan Docker, bukan tool tambahan. Jalankan di VPS selama run, lalu hentikan dengan `Ctrl+C`:
     ```bash
     while true; do date +%T >> stats-run1.txt; docker stats --no-stream >> stats-run1.txt; sleep 5; done
     ```
     Bila dilewati, kriteria stability (bagian 7.2) hanya memakai metrik k6.
-4. **Saat run.** Pastikan tidak ada pengguna lain yang memakai staging. Bila dry run menghasilkan `429`/`403`, whitelist IP laptop pada rate limit atau firewall.
+5. **Saat run.** Pastikan tidak ada pengguna lain yang memakai staging. Bila dry run menghasilkan `429`/`403`, whitelist IP laptop pada rate limit atau firewall.
 
 ---
 
@@ -185,11 +211,13 @@ Urutan dari persiapan sampai pelaporan. Tahap A dilakukan sekali, Tahap C diulan
 
 1. Install k6 di laptop, jalankan `k6 version`, dan catat versinya.
 2. Siapkan script di folder `load-tests/` (bagian 8) sesuai skenario (bagian 3), model beban (bagian 4), dan threshold (bagian 7.1). Buat folder `hasil/`.
-3. Siapkan **akun uji Auth0**: 40 akun ibu dan 10 akun pengasuh. Ambil token JWT semuanya dan simpan di `data/test-tokens.json` (git-ignored). Token harus masih berlaku selama run (≥ 20 menit); ambil ulang sebelum tiap run bila perlu.
-4. Siapkan **seed** `seed-loadtest.sql` (± 1.000 pasangan ibu–anak, 40 di antaranya akun uji, ditambah 10 pengasuh). `auth0_id` pada seed harus sama dengan `sub` akun Auth0 uji.
-5. Cek staging di VPS: database terpisah dari produksi, OneSignal kosong, `AI_SERVICE_BASE_URL` ke FastAPI staging. Jalankan `docker stats --no-stream` untuk mencatat limit container (backend dan PostgreSQL `0.8 CPU / 1G`).
-6. **Backup** database staging bila ada data yang perlu dipertahankan, karena seed akan menimpanya.
-7. Cek konektivitas dari laptop: `curl -I https://stag-api.nusagizi.cloud` dan `ping` ke server. Catat latensinya.
+3. Buat pasangan kunci **RSA 2048-bit** (private key di laptop, public key PEM untuk staging).
+4. Pasang `LOADTEST_PUBLIC_KEY_B64` di `.env.staging`, deploy & recreate `backend-staging` dengan dukungan public key lokal, lalu cek `docker logs` tanpa error validator/JWKS.
+5. Buat **50 token** (40 ibu, 10 pengasuh) dengan kunci privat dan simpan di `data/test-tokens.json` (git-ignored). Masa berlaku 24 jam sehingga cukup untuk seluruh run.
+6. Siapkan **seed** `seed-loadtest.sql` (± 1.000 pasangan ibu–anak, 40 di antaranya akun uji, ditambah 10 pengasuh). `auth0_id` pada seed harus sama dengan `sub` token.
+7. Cek staging di VPS: database terpisah dari produksi, OneSignal kosong, `AI_SERVICE_BASE_URL` ke FastAPI staging. Jalankan `docker stats --no-stream` untuk mencatat limit container (backend dan PostgreSQL `0.8 CPU / 1G`). Pastikan container PostgreSQL staging tidak dipakai bersama produksi; bila berbagi container, jalankan saat traffic produksi sepi dan catat di laporan.
+8. **Backup** database staging bila ada data yang perlu dipertahankan, karena seed akan menimpanya.
+9. Cek konektivitas dari laptop: `curl -I https://stag-api.nusagizi.cloud` dan `ping` ke server. Catat latensinya.
 
 ### Tahap B — Dry run
 
@@ -198,7 +226,7 @@ Urutan dari persiapan sampai pelaporan. Tahap A dilakukan sekali, Tahap C diulan
     ```powershell
     k6 run -e BASE_URL=https://stag-api.nusagizi.cloud -e MODE=dry tests/load.test.js
     ```
-3. Periksa: semua `checks` lolos, tidak ada `401`/`403`/`429`/`5xx`, S2 tidak ditolak karena duplikasi tanggal, dan S4 `confirm` tidak memanggil R2.
+3. Periksa: semua `checks` lolos, tidak ada `401`/`403`/`429`/`5xx` (token mock diterima: `GET /user` menghasilkan `200`), S2 tidak ditolak karena duplikasi tanggal, dan S4 `confirm` tidak memanggil R2.
 4. Catat **baseline** response time tanpa beban.
 5. Bila ada kegagalan, perbaiki (script, seed, token, atau whitelist IP laptop bila `429`/`403`), lalu ulangi dry run.
 6. Bila perlu, kalibrasi threshold (bagian 7.1) berdasarkan baseline **pada tahap ini**. Jangan diubah setelah run resmi dimulai.
@@ -236,7 +264,7 @@ Urutan dari persiapan sampai pelaporan. Tahap A dilakukan sekali, Tahap C diulan
 2. Tulis catatan lingkungan di bawah tabel: versi k6, spesifikasi laptop dan VPS, limit container staging (`0.8 CPU / 1G`), latensi `ping`, dan asumsi beban (bagian 4.1).
 3. Tulis di **subbab 5.3.4 (Keterbatasan Hasil)**: limit RAM staging 1G, sedangkan produksi 256M (lebih kecil), sehingga hasil memory tidak dapat digeneralisasi ke produksi (bagian 9).
 4. Lampirkan file hasil dan, bila ada, log `docker stats`.
-5. Setelah selesai, pulihkan data staging dari backup dan pastikan `test-tokens.json` tidak ter-commit.
+5. Setelah selesai: hapus `LOADTEST_PUBLIC_KEY_B64` di `.env.staging`, recreate `backend-staging`, hapus kunci privat dan token, pulihkan data staging dari backup, serta pastikan `test-tokens.json` dan isi `hasil/` tidak ter-commit.
 
 ---
 
@@ -336,6 +364,8 @@ load-tests/
 ├── data/
 │   ├── test-data.example.json   # Struktur account pool (token, child_ids, recipe_ids)
 │   └── seed-loadtest.sql        # Seeder ± 1.000 ibu–anak dan 10 pengasuh
+├── scripts/
+│   └── gen-tokens/              # Generator kunci RSA & token RS256 (kunci privat git-ignored)
 ├── hasil/                       # Output run (summary, raw JSON, laporan HTML), git-ignored
 └── tests/
     └── load.test.js             # Lima skenario (S1–S4 dan L); -e MODE=dry untuk dry run
@@ -351,6 +381,7 @@ load-tests/
 4. Hanya load testing yang dilakukan; kapasitas maksimum (breakpoint) dan stability jangka panjang tidak diukur.
 5. Penggunaan CPU/RAM hanya diamati kasar lewat `docker stats` (opsional); CPU throttling dan koneksi database tidak diukur langsung.
 6. Pengujian dilakukan di staging dengan limit RAM backend **1G**, sedangkan produksi memakai **256M** (lebih kecil). Hasil penggunaan memory tidak dapat digeneralisasi ke produksi; response time dan throughput lebih mewakili karena limit CPU sama (`0.8`).
+7. Validasi JWT RS256 tetap dijalankan, namun menggunakan public key RSA lokal (dan `IDTokenVerifier` untuk OTP dilewati saat startup staging) alih-alih mengambil JWKS dari Auth0 asli, sehingga pengambilan JWKS berkala dari Auth0 tidak teruji (dampak kecil karena JWKS di-cache).
 
 ---
 
